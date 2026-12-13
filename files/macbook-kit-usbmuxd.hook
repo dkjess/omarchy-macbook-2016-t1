@@ -1,0 +1,12 @@
+# macbook-kit: keep usbmuxd (iPhone support) away from the Touch Bar chip whenever usbmuxd changes.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/udev/rules.d/39-usbmuxd.rules
+
+[Action]
+Description = Keeping usbmuxd away from the MacBook Touch Bar chip...
+When = PostTransaction
+Exec = /usr/lib/macbook-kit/usbmuxd-touchbar-override

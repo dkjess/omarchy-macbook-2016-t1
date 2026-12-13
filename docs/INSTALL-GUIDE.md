@@ -1,24 +1,47 @@
 # Step-by-step: Omarchy next to macOS on the 15-inch 2016 MacBook Pro
 
-This keeps macOS on the Mac. That matters: the Touch Bar chip loads its firmware from macOS's
-EFI partition every time the Mac powers on. Installing Omarchy *next to* macOS leaves that
-partition alone. (The kit also saves a backup of that firmware, for the day you remove macOS.)
+This keeps macOS on the Mac. That matters: the Touch Bar chip loads its software from macOS's
+small EFI partition every time the Mac powers on. Installing Omarchy *next to* macOS leaves that
+partition alone.
 
-You need: a USB stick of 8 GB or more, a USB-C to USB-A adapter if your stick is USB-A, an hour,
-and ideally a USB keyboard as a spare (not usually needed).
+You need: a USB stick of 8 GB or more (and a USB-C adapter if the stick is USB-A), about two
+hours, and ideally a USB keyboard as a spare (not usually needed).
 
-## 1. In macOS: make room
+**Ignore the "Mac" pages of Omarchy's own manual for this Mac.** They say an Intel Mac must be
+wiped and that you must turn off Secure Boot. This guide replaces them: your Mac has no
+Secure Boot setting, and wiping it would also erase the Touch Bar chip's software.
 
-1. Back up anything important on the Mac.
-2. Open **Disk Utility**, choose **View › Show All Devices**, select the main disk (the top-level
-   item, not "Macintosh HD"), click **Partition**, press **+**, and choose **Add Partition**
-   (not "Add Volume").
-3. Give the new partition at least **64 GB**, name it anything, format **MS-DOS (FAT)**, click **Apply**.
-4. Still in Disk Utility, select the new partition and click **−** (minus) to delete it again.
-   This leaves the space **free** (unallocated), which is what Omarchy's installer looks for.
-   Do not leave a formatted partition there: the installer only uses free space.
+## 1. In macOS: make free space
 
-If you already made a partition for Omarchy, delete that partition (−) so its space is free.
+The Omarchy installer needs **free (unallocated) space** on the disk. Disk Utility's partition
+chart does not reliably leave free space, so this uses the Terminal (Applications › Utilities).
+You type each line, press Enter, and type your Mac password when asked (it shows nothing as you type).
+
+1. Back up anything important on the Mac (Time Machine or copies elsewhere).
+2. Delete large files you have backed up and empty the Trash. macOS needs to keep its current use
+   plus about 30 GB; Omarchy needs at least 64 GB.
+3. Remove Time Machine's local snapshots (they stop the disk from shrinking). See them with:
+   ```bash
+   tmutil listlocalsnapshots /
+   ```
+   and for each date it lists, run (with that date):
+   ```bash
+   sudo tmutil deletelocalsnapshots 2026-12-13-101500
+   ```
+4. Find macOS's container. Run:
+   ```bash
+   diskutil list
+   ```
+   Under `/dev/disk0 (internal)` you'll see a small `EFI` partition (about 314 MB, `disk0s1`) and a
+   large `Apple_APFS Container` (usually `disk0s2`). Note the APFS one's name.
+5. Shrink it, giving macOS what it uses now plus about 30 GB. For example, if macOS uses 80 GB:
+   ```bash
+   sudo diskutil apfs resizeContainer disk0s2 110g
+   ```
+   **This takes about 20 minutes. Don't close the lid or the Terminal while it runs.** The "in
+   use" figure may jump up during the resize; that is normal.
+6. Check: run `diskutil list` again. You should now see a `(free space)` line of at least 64 GB,
+   and `disk0s1 EFI` must still be there, about 314 MB. **Never delete or format that EFI partition.**
 
 ## 2. Make the Omarchy USB stick
 
@@ -28,24 +51,28 @@ the USB stick with [balenaEtcher](https://etcher.balena.io).
 ## 3. Install Omarchy
 
 1. Plug in the stick, shut the Mac down, then power on while holding **Option (⌥)**.
-2. Pick the yellow **EFI Boot** entry.
-3. Skip the "Disable Secure Boot" step in Omarchy's Mac manual: your Mac doesn't have it
-   (that's for 2018 and newer Macs).
-4. In the installer, choose **Install in free space** (not the whole disk).
-5. Set your disk password, user name and password, and let it finish. No Wi-Fi is needed.
+2. Pick the yellow **EFI Boot** entry (the USB stick).
+3. Go through the installer. When asked for the disk, choose the Mac's internal SSD
+   (`APPLE SSD`), not the USB stick.
+4. Choose **Free space install (alongside existing data)**.
+   **If that option is not offered, stop: power off and do not continue.** Every other choice
+   erases macOS and the Touch Bar chip's software. Go back to step 1 and check the free space.
+5. The confirmation screen should say it installs into the free space you made (about the size
+   you freed). If it mentions erasing the disk, power off.
+6. Set your disk password, user name and password, and let it finish. No Wi-Fi is needed.
 
 The Touch Bar stays black until the kit is installed, so there is no Esc key yet. You won't need it.
 
 ## 4. First start
 
-1. Power on. The Mac should start Omarchy by itself (the installer makes it the default).
-   If it starts macOS instead, stop there and ask for help: the fix is one command in macOS.
-   (Once the kit is installed, Omarchy also appears as **EFI Boot** when you hold **Option** at power-on.)
+1. Power on. The Mac should start Omarchy by itself. If macOS starts instead: shut down, power on
+   holding **Option**, and pick **EFI Boot** (the Omarchy entry on the internal disk; unplug the
+   USB stick first so you don't pick that one).
 2. Type your disk password. The built-in keyboard works here.
 3. Connect to Wi-Fi from the top bar. Before the kit, Wi-Fi is slow and only sees 2.4 GHz
    networks; if yours doesn't show up, use a USB-C network adapter or a phone hotspot.
-4. Open the Omarchy menu (**Super + Space**; Super is the Command ⌘ key), choose **Update › Omarchy**, and let it finish.
-   If it offers to restart, you can say no.
+4. Open the Omarchy menu (**Super + Space**; Super is the Command ⌘ key), choose
+   **Update › Omarchy**, and let it finish. If it offers to restart, you can say no.
 
 ## 5. Install the kit
 
@@ -55,9 +82,16 @@ Open a terminal (**Super + Enter**), paste this line, and press Enter:
 curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016/main/install.sh | bash
 ```
 
-Type your password when asked. It takes about five minutes. When it says **Done**:
+It prints `Downloading the MacBook kit...` and then explains each step. Type your password when
+asked. It takes about five minutes. (If all you see is a line starting with `curl:`, the download
+failed: check the internet connection and run the line again.)
 
-**Shut down (not Restart), wait 10 seconds, press the power button.**
+- If it ends with **Done**: shut down (not Restart), **wait 20 seconds**, press the power button.
+- If it ends with **Finished with problems** or **Stopped**: don't restart. Read the message,
+  fix what it says (usually the internet connection), and run `macbook-kit repair`.
+
+It also suggests copying the Touch Bar chip's software to a USB stick. Do that now: plug in a
+stick, and run the line it shows with your stick's name (`ls /run/media/$USER` lists the names).
 
 ## 6. Check
 
@@ -66,14 +100,33 @@ Omarchy menu › **MacBook › Status** at any time.
 
 ## Choosing macOS or Omarchy at power-on
 
-Hold **Option** while powering on: **Macintosh HD** is macOS, **EFI Boot** is Omarchy.
-In that list, holding **Control** while you click an entry should make it the default.
+Hold **Option** while powering on: **Macintosh HD** is macOS, **EFI Boot** is Omarchy. Holding
+**Control** while you click an entry should make it the default.
 
 ## If something goes wrong
 
-- **The Mac hangs while starting** after installing the kit: power off (hold the power button),
-  power on, and at the Omarchy boot menu choose a **Snapshot** from before the kit was installed.
-- **Touch Bar black, sound missing**: Omarchy menu › MacBook › **Repair**, then shut down fully
-  and power on.
-- **After an Omarchy update something stopped working**: the update window says so. Start the
-  snapshot from before the update (boot menu › Snapshots), and try Repair later.
+- **To go back to how things were** (after the kit or an update): power on and tap the space
+  bar as soon as the Omarchy boot screen appears to open its menu. Open **Snapshots** and pick
+  the one from before the change. After you log in, click the restore notification (or run
+  `omarchy snapshot restore` in a terminal) so it sticks; otherwise the next start is back to
+  the broken state.
+- **Touch Bar black, sound missing**: Omarchy menu › MacBook › **Repair**, then shut down fully,
+  wait 20 seconds, and power on.
+- **After an Omarchy update something stopped working**: the update window says so. Try Repair
+  first; if that fails, go back to the snapshot from before the update (above).
+
+## Removing macOS later
+
+You may want the space back one day. The kit doesn't do this for you; whoever does it (you, or
+someone helping) must follow these rules:
+
+1. Make sure the Touch Bar chip's software is on a USB stick
+   (`macbook-kit backup-t1 --to /run/media/$USER/YOUR-STICK`).
+2. Delete **only the macOS APFS container**. Keep the small **EFI** partition (`disk0s1`, about
+   314 MB): it holds the Touch Bar chip's software.
+3. Never reinstall Omarchy over the whole disk unless you have that USB copy. If you ever do, the
+   Touch Bar and Esc key go dark until you run
+   `macbook-kit restore-t1 --from /run/media/$USER/YOUR-STICK/macbook-t1-firmware-DATE`.
+
+Note: the freed macOS space sits *before* Omarchy's partitions, so Omarchy can't simply grow
+into it; you'd use it as a separate drive.

@@ -9,11 +9,12 @@
 #   apple-touchbar-t1-state.patch       treat a 1-byte mode transfer as success; don't swallow keys on T1
 #
 # The DKMS module is named "macbook-touchbar" so it never collides with Omarchy's own
-# apple-ib-drv-dkms if that lands; `macbook-kit status` tells you to switch over when it does.
+# apple-ib-drv-dkms if that lands; `macbook-kit status` says so when it does.
 #
-# This is a local package: build it from this folder (macbook-kit does that for you).
+# This is a local package: build it from this folder (macbook-kit does that for you). Its name is
+# deliberately unusual so no AUR package can ever be mistaken for it during `omarchy update`.
 
-pkgname=macbook-touchbar-dkms
+pkgname=mbp2016-t1-touchbar-dkms
 pkgver=0.3.0
 pkgrel=1
 pkgdesc='Touch Bar driver for T1 MacBook Pros (apple-ibridge + apple-touchbar, DKMS)'

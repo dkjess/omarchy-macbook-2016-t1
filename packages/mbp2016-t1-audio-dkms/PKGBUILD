@@ -6,9 +6,10 @@
 # The DKMS build fetches the matching kernel's sound/hda sources from kernel.org once per kernel
 # version (see prepare-kernel-source.sh). The DKMS name is "macbook-audio".
 #
-# This is a local package: build it from this folder (macbook-kit does that for you).
+# This is a local package: build it from this folder (macbook-kit does that for you). Its name is
+# deliberately unusual so no AUR package can ever be mistaken for it during `omarchy update`.
 
-pkgname=macbook-audio-dkms
+pkgname=mbp2016-t1-audio-dkms
 pkgver=0.1.20261114
 pkgrel=1
 pkgdesc='Apple CS8409 audio driver for T1 MacBook Pros (davidjo/snd_hda_macbookpro, DKMS)'
