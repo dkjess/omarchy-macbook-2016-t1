@@ -13,7 +13,7 @@ with pacman, so everything is tracked. Remove it all with `macbook-kit uninstall
 |---|---|
 | `mbp2016-t1-touchbar-dkms` | Touch Bar driver (`apple-ibridge` + `apple-touchbar`, DKMS module `macbook-touchbar`), rebuilt for every kernel |
 | `mbp2016-t1-audio-dkms` | Apple CS8409 audio driver (replaces `snd-hda-codec-cs8409`, DKMS module `macbook-audio`), rebuilt for every kernel |
-| `mbp2016-t1-kit` | the `macbook-kit` command, the sleep settings, the keyboard-at-boot setting, the usbmuxd guard, and a copy of this kit (Repair rebuilds from it; it needs internet for kernel headers and sources) |
+| `mbp2016-t1-kit` | the `macbook-kit` command, the speaker EQ, the sleep settings, the keyboard-at-boot setting, the usbmuxd guard, and a copy of this kit (Repair rebuilds from it; it needs internet for kernel headers and sources) |
 
 **Why the odd names.** Omarchy's update also upgrades every package it can't find in its own
 repositories from the AUR, without asking. A local package called, say, `macbook-kit` would be
@@ -52,6 +52,32 @@ so it builds on Linux 7.3.6 and later. The driver is compiled from the running k
 against kernel.org's published SHA-256 list, and caches the small `sound/hda` part in
 `/var/cache/macbook-kit` (about 150 MB downloaded once per kernel version). At the first login
 after setup the kit unmutes the internal microphone, once.
+
+**Fuller speaker sound.** The driver sends the same plain stereo to all four speakers (a tweeter
+and a woofer on each side), which sounds thin and harsh. The kit adds a gentle tone correction,
+in `/usr/share/wireplumber/wireplumber.conf.d/60-macbook-kit-fuller-sound.conf`
+and `/usr/share/wireplumber/scripts/macbook-kit/fuller-sound.lua`:
+- It runs inside the MacBook's own sound output (WirePlumber's in-node filter graph), so no extra
+  output appears and the volume keys, the volume display and output switching work as before.
+- It is on only while the speakers play: the script watches which port is active and removes the
+  EQ when headphones are plugged in.
+- No steady tone comes out louder than without it (the most is −1.1 dB, at about 200 Hz). It sounds
+  fuller by cutting what makes the speakers thin: a steep high-pass at 120 Hz (bass they cannot play
+  only rattles), +4 dB of body around 200 Hz, −5 dB around 2.5 kHz where woofers and tweeters
+  overlap, and a little air above 7 kHz.
+- It is about 6 dB quieter at the same volume setting. At full volume that loudness is not
+  recoverable: if you need the speakers as loud as they go, turn the EQ off.
+- Very loud, squared-off music with strong bass around 150–300 Hz can briefly peak above full scale
+  and distort slightly. On this Mac the volume control comes after the EQ, so turning down does not
+  avoid that. Ordinary music and speech stay below it.
+- `macbook-kit sound off` (or Omarchy menu > MacBook > Speaker sound) turns it off and keeps it off;
+  `macbook-kit sound on` turns it back on. Both apply immediately, with a short click. Setup and
+  repair restart the sound system once when the EQ is new or changed (sound pauses for a moment).
+- `macbook-kit status` reports what the EQ is really doing: on, paused for headphones, or not
+  applied because the MacBook's speaker output is missing.
+- If the EQ cannot load, the sound keeps working without it.
+The curve comes from published measurements of this model and calculation, not from listening on
+the Mac yet; the conf file explains how to change it.
 
 **Wi-Fi.** The BCM43602 chip needs a board calibration file that no Linux package ships; without it
 the Mac only sees weak 2.4 GHz networks. The kit installs the file that
@@ -117,6 +143,9 @@ Before changing anything, setup saves an Omarchy snapshot.
 - Headphones are loud (the codec's headphone gain is fixed at 0 dB); the internal mic is quiet and
   can stop working after headphones are plugged in (davidjo issue #29). Audio can be lost after
   hibernation (the kit does not set up hibernation).
+- The speaker EQ is only as good as the curve: it has not been tuned by ear on the Mac yet. Its
+  headphone switch relies on the Mac's "Headphone Jack" sensor, which the driver provides; the
+  switch itself has not been tried with headphones yet.
 - Some owners of this model report rare Radeon freezes ("ring gfx timeout"); there is no fix yet.
 - Wi-Fi can occasionally fail to come back after sleep.
 - Both drivers are out-of-tree. A new kernel can break them, as Linux 7.3.6 did for the audio driver
@@ -130,19 +159,72 @@ Before changing anything, setup saves an Omarchy snapshot.
   Omarchy's current kernel in an x86_64 Arch container.
 - `tests/setup-in-container.sh` rehearses `setup`, `status`, the update check and `uninstall` end
   to end in the same container, with stand-ins for the Omarchy commands, and checks what is left.
+- `tests/sound/run.sh` runs PipeWire and WirePlumber in a container with a stand-in for the Mac's
+  sound output that records what it would send to the speakers. It plays test tones through it and
+  checks the EQ's curve, switching it off and on, the volume control, that steady full-scale tones
+  are never boosted, restarts, the output disappearing and coming back, what status reports, and
+  that sound keeps working when the EQ is broken or missing. It cannot test the headphone switch:
+  the stand-in output has no headphone jack.
 
-On 2026-12-13 both passed against `linux-omarchy 7.3.6-17`. That proves they build and install;
+On 2026-12-13 the first two passed against `linux-omarchy 7.3.6-17`. That proves they build and install;
 only a real Mac can prove the drivers work.
 
 ## Credits
 
-- [sloik/omarchy-macbookpro13-3-t1](https://github.com/sloik/omarchy-macbookpro13-3-t1): the
-  first verified Omarchy setup on this exact model; the Wi-Fi file, the usbmuxd guard and the
-  overall recipe come from there.
-- [AJ-dev-i60/t1-touchbar](https://github.com/AJ-dev-i60/t1-touchbar), Ronald Tschalär and
-  roadrunner2: the Touch Bar driver.
-- [davidjo/snd_hda_macbookpro](https://github.com/davidjo/snd_hda_macbookpro), and giskarda for PR #238.
+Almost everything that makes this Mac work comes from other people. This kit gathers their work,
+fixes what had stopped building, packages it for Omarchy and tests it. Thank you to all of them.
+
+**Drivers**
+- Touch Bar: [AJ-dev-i60/t1-touchbar](https://github.com/AJ-dev-i60/t1-touchbar) by Armandt
+  (MIT), the kernel-7 port of the `apple-ibridge` and `apple-touchbar` drivers by Ronald Tschalär,
+  from [roadrunner2/macbook12-spi-driver](https://github.com/roadrunner2/macbook12-spi-driver)
+  (GPL-2.0). Two fixes come from the Omarchy team's draft package
+  ([omarchy-pkgs PR #298](https://github.com/omacom/omarchy-pkgs/pull/298)).
+- Audio: [davidjo/snd_hda_macbookpro](https://github.com/davidjo/snd_hda_macbookpro) by davidjo
+  and its contributors (GPL-2.0), with the Linux 7.3.6 fix by Riccardo Setti
+  (giskarda) from [PR #238](https://github.com/davidjo/snd_hda_macbookpro/pull/238). The driver is
+  compiled from the Linux kernel's own sound sources.
+
+**Recipes for this model**
+- [sloik/omarchy-macbookpro13-3-t1](https://github.com/sloik/omarchy-macbookpro13-3-t1): the first
+  verified Omarchy setup on a 13,3. The Wi-Fi calibration file, the usbmuxd guard and the overall
+  recipe come from there.
 - [nohzafk/omarchy-macbookpro-t1](https://github.com/nohzafk/omarchy-macbookpro-t1) and
-  strawberry-code: sleep, and the macOS resize steps in the guide.
-- [Dunedan/mbp-2016-linux](https://github.com/Dunedan/mbp-2016-linux): years of hardware notes.
-- The Omarchy team, for the draft Touch Bar package fixes.
+  strawberry-code ([PR #5](https://github.com/nohzafk/omarchy-macbookpro-t1/pull/5)): the sleep
+  settings, and the macOS resize steps in the install guide.
+- [niconistal/t1-revive](https://github.com/niconistal/t1-revive): rebuilds the Touch Bar chip's
+  firmware if it is ever lost.
+- [Dunedan/mbp-2016-linux](https://github.com/Dunedan/mbp-2016-linux): years of hardware notes on
+  these Macs.
+
+**Speaker sound**
+- simbilim measured this model's four speakers and their crossover
+  ([davidjo issue #213](https://github.com/davidjo/snd_hda_macbookpro/issues/213),
+  [simbilim/omarchy-macbookpro13-3-t1](https://github.com/simbilim/omarchy-macbookpro13-3-t1)).
+  The EQ's cut around 2.5 kHz is based on those measurements.
+- gavinmclelland's work on the 14,3
+  ([gavinmclelland/omarchy-macbookpro14-3](https://github.com/gavinmclelland/omarchy-macbookpro14-3))
+  and the reports in davidjo issues
+  [#207](https://github.com/davidjo/snd_hda_macbookpro/issues/207) and
+  [#252](https://github.com/davidjo/snd_hda_macbookpro/issues/252) showed what to avoid.
+- The approach follows the speaker work of [Asahi Linux](https://asahilinux.org/docs/sw/audio-userspace/)
+  and [t2linux](https://wiki.t2linux.org/guides/audio-config/). The EQ runs on
+  [PipeWire](https://pipewire.org)'s built-in filters, loaded by
+  [WirePlumber](https://gitlab.freedesktop.org/pipewire/wireplumber).
+
+**Danish Mac keyboard (extra)**
+- The layout is Apple's own: it is read from macOS's Danish keyboard layout on the Mac, and checked
+  against the [Unicode CLDR](https://cldr.unicode.org) keyboard data. It builds on the `dk(mac)`
+  layout from [xkeyboard-config](https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config)
+  and is compiled with [libxkbcommon](https://xkbcommon.org).
+
+**Omarchy and Arch Linux**
+- [Omarchy](https://omarchy.org) by DHH and the Omarchy team, which already handles the keyboard,
+  trackpad and much more on this Mac, and [Arch Linux](https://archlinux.org), whose packages and
+  DKMS do the building.
+
+**How the kit itself was made**
+The kit's own scripts, packaging, tests and these docs were written with
+[Claude Code](https://claude.com/claude-code), Anthropic's AI coding tool, directed and tested on
+the real Mac by the repository's owner. Where the kit's code differs from the sources above, the
+difference is described in this document.

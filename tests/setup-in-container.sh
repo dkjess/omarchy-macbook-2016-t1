@@ -20,7 +20,7 @@ $DOCKER run --rm --platform linux/amd64 -v "$repo:/kit:ro" macbook-kit-test bash
   for c in omarchy-version omarchy-snapshot omarchy-boot-rebuild omarchy-notification-send; do
     printf "#!/bin/sh\necho \"[stub] $c \$*\" >>/tmp/stub.log\n[ $c = omarchy-version ] && echo 4.6.1\nexit 0\n" >/usr/local/bin/$c; chmod +x /usr/local/bin/$c
   done
-  pacman -S --noconfirm --needed snapper usbmuxd >/dev/null 2>&1
+  pacman -S --noconfirm --needed snapper usbmuxd wireplumber >/dev/null 2>&1   # wireplumber: as on Omarchy
   pacman -D --asdeps dkms >/dev/null   # as on Omarchy, where dkms arrives as a dependency
   H=/home/builder
   mkdir -p $H/.config/omarchy/extensions /tmp/stick
@@ -64,6 +64,10 @@ d=json.loads(s); assert set(d)>={\\\"personal\\\",\\\"macbook\\\",\\\"macbook.st
 assert all(d[k][\\\"icon\\\"] for k in d if k.startswith(\\\"macbook\\\")); assert d[\\\"macbook\\\"][\\\"when\\\"]
 \""
   check "hooks exit quietly when the kit is gone" "env PATH=/nonexistent /bin/bash $H/.config/omarchy/hooks/post-update.d/macbook-kit"
+  check "speaker EQ installed where WirePlumber looks" "[ -f /usr/share/wireplumber/wireplumber.conf.d/60-macbook-kit-fuller-sound.conf ] && [ -f /usr/share/wireplumber/scripts/macbook-kit/fuller-sound.lua ]"
+  check "setup says when the speaker EQ starts" "grep -q \"speaker EQ starts the next time you log in\" /tmp/setup1.log"
+  su builder -c "macbook-kit sound off" >/tmp/sound.log 2>&1; rc=$?
+  check "sound command stops cleanly with no sound system running" "[ $rc -ne 0 ] && grep -q \"log out and back in\" /tmp/sound.log"
 
   echo "=== T1 backup to a USB stick, restore with no EFI partition"
   su builder -c "macbook-kit backup-t1 --to /tmp/stick" 2>&1 | tail -3
@@ -87,7 +91,7 @@ assert all(d[k][\\\"icon\\\"] for k in d if k.startswith(\\\"macbook\\\")); asse
   check "update check rebuilt the Touch Bar module" "dkms status | grep \"macbook-touchbar/0.3.0, $K, x86_64: installed\" >/dev/null"
   check "update check re-added IgnorePkg" "grep -q \"^IgnorePkg = mbp2016\" /etc/pacman.conf"
 
-  check "child menu rows carry the when-guard" "[ \$(grep -c \"\\\"when\\\":\\\"command -v macbook-kit\" $H/.config/omarchy/extensions/omarchy-menu.jsonc) -eq 5 ]"
+  check "child menu rows carry the when-guard" "[ \$(grep -c \"\\\"when\\\":\\\"command -v macbook-kit\" $H/.config/omarchy/extensions/omarchy-menu.jsonc) -eq 6 ]"
   echo "=== uninstall"
   su builder -c "macbook-kit uninstall </dev/null" >/tmp/uninstall.log 2>&1; rc=$?
   tail -14 /tmp/uninstall.log
@@ -98,6 +102,7 @@ assert all(d[k][\\\"icon\\\"] for k in d if k.startswith(\\\"macbook\\\")); asse
   check "IgnorePkg lines gone" "! grep -q macbook-kit /etc/pacman.conf && ! grep -q mbp2016 /etc/pacman.conf"
   check "dkms handed back as a dependency" "pacman -Qi dkms | grep -q \"Installed as a dependency\""
   check "usbmuxd override gone" "[ ! -e /etc/udev/rules.d/39-usbmuxd.rules ]"
+  check "speaker EQ gone" "[ ! -e /usr/share/wireplumber/wireplumber.conf.d/60-macbook-kit-fuller-sound.conf ] && [ ! -e /usr/share/wireplumber/scripts/macbook-kit ]"
   check "menu block gone, user entry kept" "! grep -q macbook $H/.config/omarchy/extensions/omarchy-menu.jsonc && grep -q personal $H/.config/omarchy/extensions/omarchy-menu.jsonc"
   check "hooks gone" "[ ! -e $H/.config/omarchy/hooks/post-update.d/macbook-kit ] && [ ! -e $H/.config/omarchy/hooks/post-boot.d/macbook-kit ]"
   check "T1 backup kept" "[ -f /var/lib/macbook-kit/t1-firmware/SHA256SUMS ] && [ -f $H/.local/share/macbook-kit/t1-firmware/SHA256SUMS ]"

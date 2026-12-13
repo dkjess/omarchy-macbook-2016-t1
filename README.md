@@ -7,7 +7,7 @@ One command that makes the hardware of a **15-inch Late 2016 MacBook Pro with To
 |---|---|---|
 | Touch Bar | black: no Esc, no F-keys | Esc, brightness, keyboard light, volume, media; hold **Fn** for F1–F12 |
 | FaceTime camera | not found | working (it sits behind the Touch Bar chip) |
-| Speakers, headphones, microphone | silent | working |
+| Speakers, headphones, microphone | silent | working, with fuller sound from the speakers |
 | Wi-Fi | weak, 2.4 GHz only | fast 5 GHz |
 | Closing the lid | can crash the graphics on wake | sleeps, wakes with a key press |
 | After Omarchy updates | n/a | drivers rebuilt and checked automatically |
@@ -64,6 +64,9 @@ See [the guide](docs/INSTALL-GUIDE.md#removing-macos-later) for how to remove ma
 
 - **Sleep**: closing the lid puts the Mac to sleep; press a key to wake it. Sleep uses more
   battery than on macOS (a full charge lasts roughly 3.5–5 hours asleep).
+- **Fuller speaker sound**: the kit adds a gentle tone correction to the speakers (less harsh, a
+  little warmer). It is about 6 dB quieter, and never applies to headphones. Turn it off or on in the Omarchy menu > MacBook >
+  Speaker sound (or `macbook-kit sound off`).
 - **Headphones are loud**: start with the volume low. The internal microphone is quiet by design.
 - **Touch Bar brightness** is fixed; the bar does not dim on its own.
 - **Not supported**: Touch ID, and the automatic screen brightness sensor.
@@ -88,8 +91,18 @@ macOS itself (`extras/danish-mac-keyboard/read-macos-layout.swift`) and is check
 
 ## What it changes
 
-See [How it works](docs/HOW-IT-WORKS.md): every file, every setting, and the people whose work
-this is built on.
+See [How it works](docs/HOW-IT-WORKS.md): every file and every setting.
+
+## Who made it
+
+This kit is mostly other people's work. The Touch Bar driver comes from AJ-dev-i60, Ronald
+Tschalär and roadrunner2; the audio driver from davidjo and giskarda. The Wi-Fi file, sleep fixes
+and setup recipe come from sloik, nohzafk and strawberry-code, and the speaker measurements from
+simbilim. The kit gathers their work, packages it for Omarchy and tests it on this one Mac. The full
+list, with links, is in [Credits](docs/HOW-IT-WORKS.md#credits).
+
+The kit's own scripts and docs were written with [Claude Code](https://claude.com/claude-code),
+Anthropic's AI coding tool.
 
 ## Licence
 

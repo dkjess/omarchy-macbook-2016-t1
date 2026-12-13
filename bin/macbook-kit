@@ -10,12 +10,13 @@
 #   macbook-kit backup-t1 [--to [DIR]] save this Mac's Touch Bar chip firmware (setup does this);
 #                                      --to also copies it to DIR, or to the one USB stick plugged in
 #   macbook-kit restore-t1 [--from DIR]  put the saved Touch Bar chip firmware back
+#   macbook-kit sound [on|off|toggle]  fuller sound from the built-in speakers (on unless you turn it off)
 #
 # Run it as yourself, not with sudo: it asks for your password when it needs it.
 
 set -uo pipefail
 
-VERSION=0.1.0
+VERSION=0.2.0
 REPO_URL=${MACBOOK_KIT_REPO:-https://github.com/dkjess/omarchy-macbook-2016-t1}
 SUPPORTED_MODEL=MacBookPro13,3
 STATE_DIR=/var/lib/macbook-kit
@@ -32,6 +33,9 @@ MENU_FILE=$HOME/.config/omarchy/extensions/omarchy-menu.jsonc
 HOOK_UPDATE=$HOME/.config/omarchy/hooks/post-update.d/macbook-kit
 HOOK_BOOT=$HOME/.config/omarchy/hooks/post-boot.d/macbook-kit
 USBMUXD_HELPER=/usr/lib/macbook-kit/usbmuxd-touchbar-override
+SOUND_SETTING=macbook-kit.fuller-sound
+SOUND_CONF=/usr/share/wireplumber/wireplumber.conf.d/60-macbook-kit-fuller-sound.conf
+SOUND_SCRIPT=/usr/share/wireplumber/scripts/macbook-kit/fuller-sound.lua
 PACKAGES=(mbp2016-t1-touchbar-dkms mbp2016-t1-audio-dkms mbp2016-t1-kit)
 DKMS_MODULES=(macbook-touchbar macbook-audio)
 declare -A DKMS_PKG=([macbook-touchbar]=mbp2016-t1-touchbar-dkms [macbook-audio]=mbp2016-t1-audio-dkms)
@@ -362,6 +366,7 @@ menu_block() {
   // macbook-kit:start (added by macbook-kit; removed by 'macbook-kit uninstall')
   "macbook": {"icon":"󰌢","label":"MacBook","when":"command -v macbook-kit >/dev/null"},
   "macbook.status": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Status","description":"Check the Touch Bar, audio, Wi-Fi and sleep fixes","action":"$t 'macbook-kit status'"},
+  "macbook.sound": {"icon":"󰓃","when":"command -v macbook-kit >/dev/null","label":"Speaker sound","description":"Turn the fuller speaker sound on or off","action":"$t 'macbook-kit sound toggle'"},
   "macbook.repair": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Repair","description":"Rebuild the drivers and re-apply the fixes","action":"$t 'macbook-kit repair'"},
   "macbook.update": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Update","description":"Get the newest MacBook kit","action":"$t 'macbook-kit update'"},
   "macbook.uninstall": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Uninstall","description":"Remove the MacBook kit","action":"$t 'macbook-kit uninstall'"},
@@ -393,8 +398,97 @@ install_user_bits() {
   printf '#!/bin/bash\n# Added by macbook-kit: quick MacBook check after login.\ncommand -v macbook-kit >/dev/null 2>&1 || exit 0\nexec macbook-kit after-boot\n' >"$HOOK_BOOT"
   chmod +x "$HOOK_UPDATE" "$HOOK_BOOT"
   ok "checks run after every Omarchy update and after login"
-  if menu_add; then ok "Omarchy menu > MacBook (Status, Repair, Update, Uninstall)"
+  if menu_add; then ok "Omarchy menu > MacBook (Status, Speaker sound, Repair, Update, Uninstall)"
   else warn "could not add the MacBook menu to $MENU_FILE; use the terminal instead: macbook-kit status, macbook-kit repair"; fi
+}
+
+# ---------------------------------------------------------------- speaker sound
+
+sound_setting() { # prints true or false, or nothing when WirePlumber has not loaded the kit's EQ
+  local out; out=$(wpctl settings "$SOUND_SETTING" 2>/dev/null) || return 0
+  [[ $out =~ Value:\ (true|false) ]] && echo "${BASH_REMATCH[1]}"
+  return 0
+}
+
+sound_state() { # what the EQ script reports: "on <route>", "off <route or reason>", "no-output", or nothing
+  local out; out=$(timeout 5 pw-metadata -n macbook-kit 0 fuller-sound 2>/dev/null) || return 0
+  [[ $out =~ value:\'([^\']*)\' ]] && echo "${BASH_REMATCH[1]}"
+  return 0
+}
+
+wait_for_sound() { # up to 10 s, for WirePlumber to finish loading after a login or restart
+  local n; for ((n = 0; n < 20; n++)); do [[ -n $(sound_setting) ]] && return 0; sleep 0.5; done
+  return 1
+}
+
+sound_files_sum() { cat "$SOUND_CONF" "$SOUND_SCRIPT" 2>/dev/null | sha256sum | cut -c1-16; }
+
+restart_sound() { # WirePlumber reads the kit's EQ only when it starts
+  systemctl --user is-active --quiet wireplumber 2>/dev/null || return 1
+  info "restarting the sound system: sound pauses for a moment"
+  timeout 30 systemctl --user restart wireplumber 2>/dev/null || return 1
+  wait_for_sound || return 1
+  sleep 1   # let the script look at the speakers before anyone asks it
+}
+
+sound_report() { # one line for the current state; returns 1 when something looks wrong
+  local setting state; setting=$(sound_setting); state=$(sound_state)
+  case $setting in
+    false) ok "fuller speaker sound is off, as you chose (Omarchy menu > MacBook > Speaker sound)" ;;
+    true) case $state in
+      on*)          ok "fuller speaker sound is on (Omarchy menu > MacBook > Speaker sound)" ;;
+      "off setting is off") ok "fuller speaker sound is on" ;;
+      off*)         ok "fuller speaker sound is on, and paused while ${state#off } is in use (it is for the speakers only)" ;;
+      no-output)    warn "fuller speaker sound is on, but the MacBook's speaker output is not there (its sound profile should be Analogue Stereo Output; see: pactl list cards | grep "Active Profile")"; return 1 ;;
+      *)            warn "fuller speaker sound is on, but its script is not running (details: journalctl --user -u wireplumber -b | grep macbook)"; return 1 ;;
+    esac ;;
+    *) warn "fuller speaker sound starts after you log out and back in"; return 1 ;;
+  esac
+}
+
+step_sound() {
+  step "Fuller sound from the speakers"
+  [[ -f $SOUND_CONF ]] || { warn "the speaker EQ is not installed (run: macbook-kit repair)"; return; }
+  local sum; sum=$(sound_files_sum)
+  if [[ -z $(sound_setting) || $(cat "$USER_STATE/sound-files" 2>/dev/null) != "$sum" ]]; then
+    if restart_sound; then mkdir -p "$USER_STATE"; echo "$sum" >"$USER_STATE/sound-files"
+    else info "the speaker EQ starts the next time you log in"; return; fi
+  fi
+  sound_report || true
+}
+
+cmd_sound() {
+  command -v wpctl >/dev/null 2>&1 || die "wpctl is missing; is this Omarchy?"
+  [[ -f $SOUND_CONF ]] || die "the speaker EQ is not installed; run: macbook-kit repair"
+  local choice=${1:-} now; now=$(sound_setting)
+  if [[ -z $now ]]; then
+    [[ -n $choice ]] && restart_sound && now=$(sound_setting)
+    [[ -n $now ]] || die "the sound system has not loaded the speaker EQ yet; log out and back in, then try again"
+    [[ $choice == toggle ]] && choice=on   # it was not running, so turning it "on" is what was meant
+  fi
+  if [[ $choice == toggle ]]; then if [[ $now == true ]]; then choice=off; else choice=on; fi; fi
+  local want
+  case $choice in
+    on) want=true ;; off) want=false ;;
+    "") sound_report; return 0 ;;
+    *)  die "use: macbook-kit sound on, macbook-kit sound off, or macbook-kit sound toggle" ;;
+  esac
+  wpctl settings --save "$SOUND_SETTING" "$want" >/dev/null 2>&1
+  [[ $(sound_setting) == "$want" ]] || die "could not change the setting"
+  if [[ $want == true ]]; then
+    ok "fuller speaker sound is on"; notify "Speaker sound" "Fuller sound is on"
+  else
+    ok "fuller speaker sound is off: the speakers get plain stereo, as without the kit"; notify "Speaker sound" "Fuller sound is off"
+  fi
+}
+
+forget_sound_setting() { # uninstall: a reinstall starts with the EQ on again
+  if systemctl --user is-active --quiet wireplumber 2>/dev/null; then
+    wpctl settings --delete "$SOUND_SETTING" >/dev/null 2>&1 || true
+    sleep 1.5   # WirePlumber saves settings 1 s after a change, and drops the save if it stops first
+    timeout 30 systemctl --user try-restart wireplumber >/dev/null 2>&1 || true
+  fi
+  sed -i "/^${SOUND_SETTING//./\\.}=/d" "${XDG_STATE_HOME:-$HOME/.local/state}/wireplumber/sm-settings" 2>/dev/null || true
 }
 
 finish_setup() {
@@ -588,6 +682,9 @@ status() {
   # Audio
   if [[ $(modinfo -n snd_hda_codec_cs8409 2>/dev/null) == */updates/* ]]; then ok "MacBook audio driver is installed"
   else bad "the MacBook audio driver is not active (speakers stay silent)"; ((fails++)); fi
+  if [[ -f $SOUND_CONF && -f $SOUND_SCRIPT ]]; then
+    sound_report || ((warns++))
+  else bad "the speaker EQ is missing (run: macbook-kit repair)"; ((fails++)); fi
 
   # Drivers ready for every kernel (matters after updates)
   for k in $(kernels); do
@@ -696,6 +793,7 @@ after_boot() { # runs as the user at login
     rm -f "$USER_STATE/first-boot-pending"
     touch "$USER_STATE/mic-initialised"
   fi
+  wait_for_sound || true
   status >"$USER_STATE/last-status.txt" 2>&1
   local v; v=$(recorded installed)
   if (( STATUS_FAILS > 0 )); then
@@ -728,6 +826,7 @@ cmd_setup() {
   step_verify_dkms
   step_system_fixes
   install_user_bits
+  step_sound
   finish_setup
 }
 
@@ -740,11 +839,16 @@ cmd_repair() {
   step_build_tools
   step_remove_old_driver
   local p need=0
-  for p in "${PACKAGES[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || need=1; done
+  for p in "${PACKAGES[@]}"; do
+    pacman -Q "$p" >/dev/null 2>&1 || need=1
+    [[ -n $(pacman -Qkq "$p" 2>/dev/null) ]] && need=1   # a file of it is missing
+  done
+  [[ $(pacman -Q mbp2016-t1-kit 2>/dev/null) == "mbp2016-t1-kit $VERSION-"* ]] || need=1
   (( need )) && step_install_packages
   step_verify_dkms
   step_system_fixes
   install_user_bits
+  step_sound
   if (( BUILD_FAILED )); then
     printf '\n%s==> Repair could not fix everything%s (see the ✗ lines above).\n' "$R" "$N"
     info "If it stays like this, go back to how things were: $SNAPSHOT_HELP."
@@ -766,7 +870,7 @@ cmd_update() {
 
 cmd_uninstall() {
   (( EUID != 0 )) || die "run macbook-kit as yourself, without sudo"
-  printf '%sThis removes the MacBook kit:%s Touch Bar and audio drivers, Wi-Fi calibration, sleep settings,\n' "$B" "$N"
+  printf '%sThis removes the MacBook kit:%s Touch Bar and audio drivers, the speaker EQ, Wi-Fi calibration, sleep settings,\n' "$B" "$N"
   printf 'the MacBook menu and the update checks. Your files are not touched, and the Touch Bar chip\n'
   printf 'firmware backup is kept.\n'
   if [[ -t 0 ]]; then
@@ -781,6 +885,7 @@ cmd_uninstall() {
       die "could not remove ${installed[*]}; nothing else was changed. Close any other package manager or update and try again"
   fi
   ok "drivers removed"
+  forget_sound_setting
   step "Undoing system changes"
   if [[ $(head -1 /etc/udev/rules.d/39-usbmuxd.rules 2>/dev/null) == '# Generated by macbook-kit'* ]]; then
     as_root rm -f /etc/udev/rules.d/39-usbmuxd.rules && as_root udevadm control --reload 2>/dev/null
@@ -823,6 +928,7 @@ case ${1:-} in
   restore-t1)
     need_sudo
     if [[ ${2:-} == --from ]]; then restore_t1 "${*:3}"; else restore_t1; fi ;;
+  sound)        cmd_sound "${2:-}" ;;
   after-update) after_update ;;
   after-boot)   after_boot ;;
   version|--version) echo "macbook-kit $VERSION" ;;

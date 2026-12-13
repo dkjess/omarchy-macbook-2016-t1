@@ -3,13 +3,13 @@
 # deliberately unusual so no AUR package can ever be mistaken for it during `omarchy update`.
 
 pkgname=mbp2016-t1-kit
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
-pkgdesc='Hardware fixes for the 15-inch 2016 MacBook Pro (T1) on Omarchy: Touch Bar, audio, Wi-Fi, sleep'
+pkgdesc='Hardware fixes for the 15-inch 2016 MacBook Pro (T1) on Omarchy: Touch Bar, audio, speaker EQ, Wi-Fi, sleep'
 arch=('any')
 url='https://github.com/dkjess/omarchy-macbook-2016-t1'
 license=('MIT')
-depends=('mbp2016-t1-touchbar-dkms' 'mbp2016-t1-audio-dkms' 'dkms' 'git' 'curl')
+depends=('mbp2016-t1-touchbar-dkms' 'mbp2016-t1-audio-dkms' 'dkms' 'git' 'curl' 'wireplumber>=0.5.0' 'pipewire>=1:1.6.9')
 backup=('etc/mkinitcpio.conf.d/macbook-kit-keyboard.conf')
 
 package() {
@@ -32,5 +32,8 @@ package() {
   install -Dm755 "$kit/files/macbook-kit-thunderbolt.sleep" "$pkgdir/usr/lib/systemd/system-sleep/macbook-kit-thunderbolt"
   install -Dm644 "$kit/files/macbook-kit-sleep.limine.conf" "$pkgdir/etc/limine-entry-tool.d/macbook-kit-sleep.conf"
   install -Dm644 "$kit/files/macbook-kit-keyboard.mkinitcpio.conf" "$pkgdir/etc/mkinitcpio.conf.d/macbook-kit-keyboard.conf"
+  # Fuller sound from the speakers: an EQ WirePlumber loads into the MacBook's own sound output.
+  install -Dm644 "$kit/files/wireplumber/60-macbook-kit-fuller-sound.conf" "$pkgdir/usr/share/wireplumber/wireplumber.conf.d/60-macbook-kit-fuller-sound.conf"
+  install -Dm644 "$kit/files/wireplumber/fuller-sound.lua" "$pkgdir/usr/share/wireplumber/scripts/macbook-kit/fuller-sound.lua"
   install -Dm644 "$kit/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
