@@ -68,8 +68,14 @@ assert all(d[k][\\\"icon\\\"] for k in d if k.startswith(\\\"macbook\\\")); asse
   echo "=== T1 backup to a USB stick, restore with no EFI partition"
   su builder -c "macbook-kit backup-t1 --to /tmp/stick" 2>&1 | tail -3
   check "stick copy verifies" "cd /tmp/stick/macbook-t1-firmware-* && sha256sum -c --quiet SHA256SUMS"
-  su builder -c "macbook-kit restore-t1 --from /tmp/stick/macbook-t1-firmware-* </dev/null" >/tmp/restore.log 2>&1; rc=$?
-  check "restore with no EFI partition stops cleanly" "[ $rc -ne 0 ] && grep -q \"no EFI partition\" /tmp/restore.log"
+  su builder -c "cd /tmp/stick && macbook-kit restore-t1 --from macbook-t1-firmware-* </dev/null" >/tmp/restore.log 2>&1; rc=$?
+  check "restore (relative path) with no EFI partition stops cleanly" "[ $rc -ne 0 ] && grep -q \"no EFI partition\" /tmp/restore.log"
+  mkdir -p "/run/media/builder/USB DISK" && chown builder "/run/media/builder/USB DISK"
+  su builder -c "macbook-kit backup-t1 --to" 2>&1 | tail -2
+  check "backup-t1 --to finds the one stick, even with a space in its name" "cd /run/media/builder/USB\\ DISK/macbook-t1-firmware-* && sha256sum -c --quiet SHA256SUMS"
+  mkdir -p /run/media/builder/OTHER && chown builder /run/media/builder/OTHER
+  su builder -c "macbook-kit backup-t1 --to" >/tmp/two.log 2>&1; rc=$?
+  check "backup-t1 --to with two sticks asks for a name" "[ $rc -ne 0 ] && grep -q \"plug in one USB stick\" /tmp/two.log"
 
   echo "=== status"
   su builder -c "macbook-kit status" 2>&1 | tail -22
@@ -81,6 +87,7 @@ assert all(d[k][\\\"icon\\\"] for k in d if k.startswith(\\\"macbook\\\")); asse
   check "update check rebuilt the Touch Bar module" "dkms status | grep \"macbook-touchbar/0.3.0, $K, x86_64: installed\" >/dev/null"
   check "update check re-added IgnorePkg" "grep -q \"^IgnorePkg = mbp2016\" /etc/pacman.conf"
 
+  check "child menu rows carry the when-guard" "[ \$(grep -c \"\\\"when\\\":\\\"command -v macbook-kit\" $H/.config/omarchy/extensions/omarchy-menu.jsonc) -eq 5 ]"
   echo "=== uninstall"
   su builder -c "macbook-kit uninstall </dev/null" >/tmp/uninstall.log 2>&1; rc=$?
   tail -14 /tmp/uninstall.log

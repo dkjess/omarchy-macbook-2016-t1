@@ -13,7 +13,7 @@ with pacman, so everything is tracked. Remove it all with `macbook-kit uninstall
 |---|---|
 | `mbp2016-t1-touchbar-dkms` | Touch Bar driver (`apple-ibridge` + `apple-touchbar`, DKMS module `macbook-touchbar`), rebuilt for every kernel |
 | `mbp2016-t1-audio-dkms` | Apple CS8409 audio driver (replaces `snd-hda-codec-cs8409`, DKMS module `macbook-audio`), rebuilt for every kernel |
-| `mbp2016-t1-kit` | the `macbook-kit` command, the sleep settings, the keyboard-at-boot setting, the usbmuxd guard, and a copy of this kit so Repair works offline |
+| `mbp2016-t1-kit` | the `macbook-kit` command, the sleep settings, the keyboard-at-boot setting, the usbmuxd guard, and a copy of this kit (Repair rebuilds from it; it needs internet for kernel headers and sources) |
 
 **Why the odd names.** Omarchy's update also upgrades every package it can't find in its own
 repositories from the AUR, without asking. A local package called, say, `macbook-kit` would be
@@ -91,8 +91,10 @@ Omarchy over the whole disk, or removing macOS carelessly) the Touch Bar, Esc ke
 dark. Setup mounts macOS's EFI partition read-only (only on the internal disk Omarchy is on) and
 saves the three files, checked against SHA-256 sums, to `/var/lib/macbook-kit/t1-firmware` and
 `~/.local/share/macbook-kit/t1-firmware` (the second copy survives rolling the system back to a
-snapshot). Both are on the Mac's own disk, so `macbook-kit backup-t1 --to DIR` copies them to a
-USB stick and checks the copy; `macbook-kit restore-t1 [--from DIR]` puts them back. Without any
+snapshot). Both are on the Mac's own disk, so `macbook-kit backup-t1 --to [DIR]` copies them to a
+USB stick (the only one plugged in, if no folder is given) and checks the copy;
+`macbook-kit restore-t1 [--from DIR]` puts them back. Restoring to Omarchy's own EFI partition,
+after macOS's is gone, is untested. Without any
 backup, [niconistal/t1-revive](https://github.com/niconistal/t1-revive) can rebuild them from
 Apple's servers. The files are unique to each Mac: keep them private.
 

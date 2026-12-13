@@ -7,8 +7,8 @@
 #   macbook-kit repair             rebuild the drivers for every installed kernel and re-apply the fixes
 #   macbook-kit update             fetch the newest kit from GitHub and apply it
 #   macbook-kit uninstall          remove the kit and undo its changes
-#   macbook-kit backup-t1 [--to DIR]   save this Mac's Touch Bar chip firmware (setup does this);
-#                                      --to also copies it to DIR, e.g. a USB stick
+#   macbook-kit backup-t1 [--to [DIR]] save this Mac's Touch Bar chip firmware (setup does this);
+#                                      --to also copies it to DIR, or to the one USB stick plugged in
 #   macbook-kit restore-t1 [--from DIR]  put the saved Touch Bar chip firmware back
 #
 # Run it as yourself, not with sudo: it asks for your password when it needs it.
@@ -37,7 +37,8 @@ DKMS_MODULES=(macbook-touchbar macbook-audio)
 declare -A DKMS_PKG=([macbook-touchbar]=mbp2016-t1-touchbar-dkms [macbook-audio]=mbp2016-t1-audio-dkms)
 IGNORE_NOTE='# macbook-kit: these are built on this Mac; never replace them from the AUR'
 IGNORE_LINE="IgnorePkg = ${PACKAGES[*]}"
-SNAPSHOT_HELP="power on and tap the space bar as soon as the Omarchy boot screen appears, open Snapshots and pick the one from before the change, then after logging in click the restore notification (or run: omarchy snapshot restore)"
+SNAPSHOT_HELP="press the power button and right away keep tapping the space bar until a menu titled Omarchy Bootloader appears (if the Omarchy logo and password box appear, you were too late: hold the power button until the Mac switches off and try again); open Snapshots, pick the one from before the change, and after logging in click the restore notification (or run: omarchy snapshot restore)"
+INSTALL_LINE="curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016/main/install.sh | bash"
 BUILD_FAILED=0
 STATUS_FAILS=0
 STATUS_WARNS=0
@@ -49,6 +50,8 @@ if [[ $self == /usr/bin/* ]]; then
 else
   KIT_ROOT=$(cd -- "$(dirname -- "$self")/.." && pwd -P)
 fi
+# What to run again after fixing a problem: the installed command, or (before it is installed) the install line.
+if [[ $KIT_ROOT == /usr/share/macbook-kit ]]; then RERUN="macbook-kit setup"; else RERUN="the install line again: $INSTALL_LINE"; fi
 
 # ---------------------------------------------------------------- output helpers
 
@@ -209,12 +212,23 @@ step_wifi() {
 step_network() {
   step "Checking the internet connection"
   if online; then ok "online"; return; fi
-  die "no internet connection. Connect to Wi-Fi (click the network icon in the top bar), or plug in a USB-C network adapter, then run: macbook-kit setup"
+  die "no internet connection. Connect to Wi-Fi (click the network icon in the top bar), or plug in a USB-C network adapter, then run $RERUN"
 }
 
 step_packages_db() {
   [[ -s /var/lib/pacman/sync/core.db ]] ||
-    die "Omarchy has not been updated yet. Open the Omarchy menu > Update > Omarchy, let it finish (no need to restart), then run: macbook-kit setup"
+    die "Omarchy has not been updated yet. Open the Omarchy menu > Update > Omarchy, let it finish (no need to restart), then run $RERUN"
+}
+
+note_kit_installed() { # $1 runner, $2 package: remember a package the kit installed, for uninstall
+  grep -qxF "$2" "$STATE_DIR/pkgs-marked" 2>/dev/null || printf '%s\n' "$2" | "$1" tee -a "$STATE_DIR/pkgs-marked" >/dev/null
+}
+
+install_headers() { # $1 runner (as_root or try_root), $2 kernel
+  local pb; pb=$(kernel_pkgbase "$2")
+  [[ -n $pb ]] || return 1
+  pacman -Q "$pb-headers" >/dev/null 2>&1 && return 0
+  "$1" pacman -S --needed --noconfirm "$pb-headers" >/dev/null 2>&1 && note_kit_installed "$1" "$pb-headers"
 }
 
 mark_explicit() { # remember packages whose install reason the kit changes, so uninstall can undo it
@@ -239,7 +253,7 @@ step_build_tools() {
   for p in "${want[@]}" "${headers[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p"); done
   if (( ${#missing[@]} )); then
     as_root pacman -S --needed --noconfirm "${missing[@]}" ||
-      die "could not install ${missing[*]}. Run the Omarchy update (menu > Update > Omarchy), then macbook-kit setup again"
+      die "could not install ${missing[*]}. Run the Omarchy update (menu > Update > Omarchy), then run $RERUN"
     for p in "${missing[@]}"; do
       [[ $p == base-devel || $p == git ]] && continue
       grep -qxF "$p" "$STATE_DIR/pkgs-marked" 2>/dev/null || printf '%s\n' "$p" | as_root tee -a "$STATE_DIR/pkgs-marked" >/dev/null
@@ -274,7 +288,7 @@ step_install_packages() {
     log=$LOG_DIR/build-$p.log
     # --nodeps: the packages depend on each other; pacman checks that when it installs them together.
     ( cd "$work/kit/packages/$p" && PKGDEST="$work/out/$p" makepkg -f --nodeps --noconfirm >"$log" 2>&1 ) || {
-      tail -20 "$log"; die "building the $p package failed (full log: $log)"; }
+      tail -20 "$log"; die "building the $p package failed (full log: $log). Check the internet connection, then run $RERUN"; }
     f=$(find "$work/out/$p" -maxdepth 1 -name "$p-[0-9]*.pkg.tar*" ! -name '*.sig' | head -1)
     [[ -n $f ]] || die "no package file produced for $p (log: $log)"
     built+=("$f")
@@ -284,7 +298,7 @@ step_install_packages() {
   as_root pacman -U --noconfirm "${built[@]}" >"$log" 2>&1
   local rc=$?
   grep -E '^(==>|  ->)|rror|WARNING' "$log" | sed 's/^/    /'
-  (( rc == 0 )) || die "installing the packages failed (log: $log). Nothing was changed; close any other package manager and try again"
+  (( rc == 0 )) || die "installing the packages failed (log: $log). Nothing was changed; close any other package manager, then run $RERUN"
   for f in "${built[@]}"; do
     p=$(pacman -Qp "$f" 2>/dev/null)
     [[ -n $p && $(pacman -Q "${p%% *}" 2>/dev/null) == "$p" ]] || die "${p%% *} did not install (log: $log)"
@@ -295,11 +309,10 @@ step_install_packages() {
 
 step_verify_dkms() {
   step "Checking the drivers were built for every installed kernel"
-  local k m pb log
+  local k m log
   for k in $(kernels); do
     if [[ ! -d /usr/lib/modules/$k/build ]]; then
-      pb=$(kernel_pkgbase "$k")
-      [[ -n $pb ]] && as_root pacman -S --needed --noconfirm "$pb-headers" >/dev/null 2>&1
+      install_headers as_root "$k"
       if [[ ! -d /usr/lib/modules/$k/build ]]; then
         bad "kernel $k has no headers, so its drivers cannot be built"; BUILD_FAILED=1; continue
       fi
@@ -348,10 +361,10 @@ menu_block() {
   cat <<EOF
   // macbook-kit:start (added by macbook-kit; removed by 'macbook-kit uninstall')
   "macbook": {"icon":"󰌢","label":"MacBook","when":"command -v macbook-kit >/dev/null"},
-  "macbook.status": {"icon":"","label":"Status","description":"Check the Touch Bar, audio, Wi-Fi and sleep fixes","action":"$t 'macbook-kit status'"},
-  "macbook.repair": {"icon":"","label":"Repair","description":"Rebuild the drivers and re-apply the fixes","action":"$t 'macbook-kit repair'"},
-  "macbook.update": {"icon":"","label":"Update","description":"Get the newest MacBook kit","action":"$t 'macbook-kit update'"},
-  "macbook.uninstall": {"icon":"","label":"Uninstall","description":"Remove the MacBook kit","action":"$t 'macbook-kit uninstall'"},
+  "macbook.status": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Status","description":"Check the Touch Bar, audio, Wi-Fi and sleep fixes","action":"$t 'macbook-kit status'"},
+  "macbook.repair": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Repair","description":"Rebuild the drivers and re-apply the fixes","action":"$t 'macbook-kit repair'"},
+  "macbook.update": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Update","description":"Get the newest MacBook kit","action":"$t 'macbook-kit update'"},
+  "macbook.uninstall": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Uninstall","description":"Remove the MacBook kit","action":"$t 'macbook-kit uninstall'"},
   // macbook-kit:end
 EOF
 }
@@ -397,7 +410,9 @@ finish_setup() {
   step "Done"
   if [[ $(t1_state) == 1281 ]]; then
     warn "The Touch Bar chip's firmware is missing (it lives on macOS's EFI partition)."
-    info "Run 'macbook-kit restore-t1' if you have a backup, or see t1-revive in /usr/share/macbook-kit/docs/HOW-IT-WORKS.md."
+    info "If your backup is on a USB stick, plug it in and run:"
+    info "  macbook-kit restore-t1 --from \"/run/media/$USER/STICK NAME/macbook-t1-firmware-DATE\""
+    info "Otherwise see t1-revive in /usr/share/macbook-kit/docs/HOW-IT-WORKS.md."
   fi
   if [[ -n $(recorded t1-backup) && -z $(recorded t1-export) ]]; then
     cat <<EOF
@@ -405,7 +420,8 @@ finish_setup() {
   ${B}Keep a copy of the Touch Bar chip firmware off this Mac.${N} It is unique to this Mac, and without
   it the Touch Bar, Esc key and camera stop working if macOS's partition is ever erased.
   Plug in a USB stick, then run (with your stick's name):
-      macbook-kit backup-t1 --to /run/media/$USER/YOUR-STICK
+      macbook-kit backup-t1 --to "/run/media/$USER/YOUR STICK NAME"
+  (or just 'macbook-kit backup-t1 --to' if it is the only stick plugged in; not the Omarchy installer stick)
 EOF
   fi
   cat <<EOF
@@ -443,6 +459,15 @@ backup_t1() {
     [[ -n $quiet ]] || ok "already backed up in $dst (and $T1_HOME_COPY)"
     return 0
   fi
+  if t1_complete "$T1_HOME_COPY"; then # e.g. after rolling the system back to a snapshot
+    as_root rm -rf "$dst" && as_root install -d -m700 "$dst" &&
+      for f in "${T1_FILES[@]}" SHA256SUMS; do as_root install -m600 "$T1_HOME_COPY/$f" "$dst/$f" || break; done
+    if t1_complete "$dst"; then
+      [[ -n $(recorded t1-backup) ]] || record t1-backup "$(date +%F)"
+      [[ -n $quiet ]] || ok "backup restored from $T1_HOME_COPY"
+      return 0
+    fi
+  fi
   dev=$(apple_esp)
   if [[ -z $dev ]]; then
     warn "macOS's EFI partition was not found, so the Touch Bar chip firmware was not backed up"
@@ -473,7 +498,15 @@ backup_t1() {
 
 export_t1() { # copy the backup to a folder you choose (a USB stick), and check the copy
   local to=$1 dir
-  [[ -d $to && -w $to ]] || die "'$to' is not a folder you can write to. Plug in a USB stick and give its folder, e.g. /run/media/$USER/STICK"
+  if [[ -z $to ]]; then # no folder given: use the one USB drive that is plugged in and writable
+    local m found=()
+    for m in /run/media/"$USER"/*/; do [[ -d $m && -w $m ]] && found+=("${m%/}"); done
+    (( ${#found[@]} == 1 )) || die "plug in one USB stick (not the Omarchy installer stick, which is read-only), then run: macbook-kit backup-t1 --to \"/run/media/$USER/STICK NAME\""
+    to=${found[0]}
+    info "Using $to"
+  fi
+  to=$(realpath -e -- "$to" 2>/dev/null) || die "no such folder: $1"
+  [[ -d $to && -w $to ]] || die "'$to' is not a folder you can write to (the Omarchy installer stick is read-only; use another stick)"
   backup_t1 quiet || die "there is no backup to copy"
   dir=$to/macbook-t1-firmware-$(date +%F)
   mkdir -p "$dir" || die "could not create $dir"
@@ -488,17 +521,18 @@ export_t1() { # copy the backup to a folder you choose (a USB stick), and check 
 }
 
 restore_t1() {
-  local from=${1:-} src mnt=/run/macbook-kit-apple-esp dev target esp f a
-  if [[ -n $from ]]; then src=$from
+  local from=${1:-} src mnt=/run/macbook-kit-apple-esp dev target esp f a mounted=0
+  fail() { (( mounted )) && as_root umount "$mnt" 2>/dev/null; die "$@"; }
+  if [[ -n $from ]]; then src=$(realpath -e -- "$from" 2>/dev/null) || die "no such folder: $from"
   elif t1_complete "$STATE_DIR/t1-firmware"; then src=$STATE_DIR/t1-firmware
   else src=$T1_HOME_COPY; fi
-  t1_complete "$src" || die "no complete Touch Bar chip firmware backup in $src (it needs combined.memboot, FDRData, version.plist and SHA256SUMS)"
+  t1_complete "$src" || die "no complete Touch Bar chip firmware backup in $src. If it is on a USB stick, plug it in and run: macbook-kit restore-t1 --from \"/run/media/$USER/STICK NAME/macbook-t1-firmware-DATE\""
   dev=$(apple_esp)
   if [[ -n $dev ]]; then
     info "Restoring to macOS's EFI partition: $dev ($(lsblk -no SIZE "$dev" 2>/dev/null | head -1 | tr -d ' '))"
     findmnt -rno TARGET "$mnt" >/dev/null 2>&1 && as_root umount "$mnt"
     as_root mkdir -p "$mnt"; as_root mount "$dev" "$mnt" || die "could not open $dev"
-    trap 'as_root umount '"$mnt"' 2>/dev/null' RETURN
+    mounted=1
     target=$mnt/EFI/APPLE/EMBEDDEDOS
   else
     esp=$(boot_esp)
@@ -510,15 +544,18 @@ restore_t1() {
   if as_root sh -c 'cd "$1" 2>/dev/null && sha256sum -c --quiet "$2/SHA256SUMS"' _ "$target" "$src" >/dev/null 2>&1; then
     ok "the firmware is already in place and matches the backup; nothing to do"
     info "If the Touch Bar is still dark: shut down, wait 20 seconds, power on."
+    (( mounted )) && as_root umount "$mnt"
     return 0
   fi
   if [[ -t 0 ]]; then
-    read -r -p "Write the saved firmware to $target? [y/N] " a; [[ $a == [yY]* ]] || { echo "Nothing changed."; return 0; }
+    read -r -p "Write the saved firmware to $target? [y/N] " a
+    [[ $a == [yY]* ]] || { echo "Nothing changed."; (( mounted )) && as_root umount "$mnt"; return 0; }
   fi
-  as_root install -d "$target" || die "could not create $target"
-  for f in "${T1_FILES[@]}"; do as_root cp "$src/$f" "$target/$f" || die "copying $f failed"; done
+  as_root install -d "$target" || fail "could not create $target"
+  for f in "${T1_FILES[@]}"; do as_root cp "$src/$f" "$target/$f" || fail "copying $f failed"; done
   sync
-  as_root sh -c 'cd "$1" && sha256sum -c --quiet "$2/SHA256SUMS"' _ "$target" "$src" || die "the restored files do not match the backup"
+  as_root sh -c 'cd "$1" && sha256sum -c --quiet "$2/SHA256SUMS"' _ "$target" "$src" || fail "the restored files do not match the backup"
+  (( mounted )) && as_root umount "$mnt"
   ok "Touch Bar chip firmware restored to $target"
   info "Shut down completely, wait 20 seconds, and power on."
 }
@@ -533,7 +570,7 @@ status() {
   # Touch Bar chip + Touch Bar
   case $(t1_state) in
     8600) ok "Touch Bar chip is running" ;;
-    1281) bad "Touch Bar chip is in recovery mode: its firmware is missing (try: macbook-kit restore-t1)"; ((fails++)) ;;
+    1281) bad "Touch Bar chip is in recovery mode: its firmware is missing (try: macbook-kit restore-t1, or restore-t1 --from your USB stick's backup folder)"; ((fails++)) ;;
     *)    bad "Touch Bar chip not found on USB"; ((fails++)) ;;
   esac
   if lsmod | grep '^apple_touchbar' >/dev/null; then
@@ -591,9 +628,9 @@ status() {
   else warn "the kit's drivers are not protected from AUR updates (run: macbook-kit repair)"; ((warns++)); fi
   if [[ -x $HOOK_UPDATE ]]; then ok "checks run after every Omarchy update"
   else warn "update check not installed (run: macbook-kit repair)"; ((warns++)); fi
-  if [[ -n $(recorded t1-backup) ]]; then
+  if [[ -n $(recorded t1-backup) || -f $T1_HOME_COPY/SHA256SUMS ]]; then
     if [[ -n $(recorded t1-export) ]]; then ok "Touch Bar chip firmware backed up, with a copy off this Mac"
-    else warn "Touch Bar chip firmware is backed up on this Mac only. Copy it to a USB stick: macbook-kit backup-t1 --to /run/media/$USER/STICK"; ((warns++)); fi
+    else warn "Touch Bar chip firmware is backed up on this Mac only. Copy it to a USB stick: macbook-kit backup-t1 --to"; ((warns++)); fi
   else warn "Touch Bar chip firmware not backed up yet (run: macbook-kit backup-t1)"; ((warns++)); fi
 
   echo
@@ -613,11 +650,10 @@ after_update() { # runs as the user inside 'omarchy update' (after pacman, befor
     notify "MacBook needs a repair" "Open the Omarchy menu > MacBook > Repair"; return 0; }
   ensure_ignorepkg try_root || true # 'omarchy refresh pacman' rewrites pacman.conf
   mkdir -p "$LOG_DIR"
-  local k m pb missing=()
+  local k m missing=()
   for k in $(kernels); do
     if [[ ! -d /usr/lib/modules/$k/build ]]; then
-      pb=$(kernel_pkgbase "$k")
-      [[ -n $pb ]] && try_root pacman -S --needed --noconfirm "$pb-headers" >/dev/null 2>&1
+      install_headers try_root "$k"
       [[ -d /usr/lib/modules/$k/build ]] || { missing+=("the drivers for kernel $k (its headers are not installed)"); continue; }
     fi
     for m in "${DKMS_MODULES[@]}"; do
@@ -738,7 +774,6 @@ cmd_uninstall() {
   fi
   need_sudo
   step "Removing packages"
-  [[ -x $USBMUXD_HELPER ]] && as_root "$USBMUXD_HELPER" remove
   local installed=() p
   for p in "${PACKAGES[@]}"; do pacman -Q "$p" >/dev/null 2>&1 && installed+=("$p"); done
   if (( ${#installed[@]} )); then
@@ -747,6 +782,10 @@ cmd_uninstall() {
   fi
   ok "drivers removed"
   step "Undoing system changes"
+  if [[ $(head -1 /etc/udev/rules.d/39-usbmuxd.rules 2>/dev/null) == '# Generated by macbook-kit'* ]]; then
+    as_root rm -f /etc/udev/rules.d/39-usbmuxd.rules && as_root udevadm control --reload 2>/dev/null
+    ok "iPhone support's USB rule restored"
+  fi
   if [[ -n $(recorded nvram) ]]; then as_root rm -f "$NVRAM_GENERIC" "$NVRAM_MODEL"; ok "Wi-Fi calibration removed"; fi
   if ignorepkg_set || grep -qxF "$IGNORE_NOTE" /etc/pacman.conf 2>/dev/null; then
     as_root sed -i -e "\|^${IGNORE_NOTE}\$|d" -e "\|^${IGNORE_LINE}\$|d" /etc/pacman.conf
@@ -780,10 +819,10 @@ case ${1:-} in
   uninstall)    mkdir -p "$LOG_DIR"; cmd_uninstall ;;
   backup-t1)
     need_sudo
-    if [[ ${2:-} == --to ]]; then export_t1 "${3:?usage: macbook-kit backup-t1 --to FOLDER}"; else backup_t1; fi ;;
+    if [[ ${2:-} == --to ]]; then export_t1 "${*:3}"; else backup_t1; fi ;;
   restore-t1)
     need_sudo
-    if [[ ${2:-} == --from ]]; then restore_t1 "${3:?usage: macbook-kit restore-t1 --from FOLDER}"; else restore_t1; fi ;;
+    if [[ ${2:-} == --from ]]; then restore_t1 "${*:3}"; else restore_t1; fi ;;
   after-update) after_update ;;
   after-boot)   after_boot ;;
   version|--version) echo "macbook-kit $VERSION" ;;

@@ -19,14 +19,11 @@ You type each line, press Enter, and type your Mac password when asked (it shows
 
 1. Back up anything important on the Mac (Time Machine or copies elsewhere).
 2. Delete large files you have backed up and empty the Trash. macOS needs to keep its current use
-   plus about 30 GB; Omarchy needs at least 64 GB.
-3. Remove Time Machine's local snapshots (they stop the disk from shrinking). See them with:
+   plus about 30 GB; Omarchy needs at least 64 GB. To see how much macOS uses, run
+   `diskutil apfs list` and read **Capacity In Use By Volumes**.
+3. Remove Time Machine's local snapshots (they stop the disk from shrinking):
    ```bash
-   tmutil listlocalsnapshots /
-   ```
-   and for each date it lists, run (with that date):
-   ```bash
-   sudo tmutil deletelocalsnapshots 2026-12-13-101500
+   sudo tmutil deletelocalsnapshots /
    ```
 4. Find macOS's container. Run:
    ```bash
@@ -34,12 +31,14 @@ You type each line, press Enter, and type your Mac password when asked (it shows
    ```
    Under `/dev/disk0 (internal)` you'll see a small `EFI` partition (about 314 MB, `disk0s1`) and a
    large `Apple_APFS Container` (usually `disk0s2`). Note the APFS one's name.
-5. Shrink it, giving macOS what it uses now plus about 30 GB. For example, if macOS uses 80 GB:
+5. **Plug in the charger.** Shrink the container, giving macOS what it uses now plus about 30 GB.
+   For example, if macOS uses 80 GB (`caffeinate -i` keeps the Mac awake meanwhile):
    ```bash
-   sudo diskutil apfs resizeContainer disk0s2 110g
+   caffeinate -i sudo diskutil apfs resizeContainer disk0s2 110g
    ```
    **This takes about 20 minutes. Don't close the lid or the Terminal while it runs.** The "in
-   use" figure may jump up during the resize; that is normal.
+   use" figure may jump up during the resize; that is normal. If it complains about snapshots,
+   run step 3 again and retry.
 6. Check: run `diskutil list` again. You should now see a `(free space)` line of at least 64 GB,
    and `disk0s1 EFI` must still be there, about 314 MB. **Never delete or format that EFI partition.**
 
@@ -58,7 +57,8 @@ the USB stick with [balenaEtcher](https://etcher.balena.io).
    **If that option is not offered, stop: power off and do not continue.** Every other choice
    erases macOS and the Touch Bar chip's software. Go back to step 1 and check the free space.
 5. The confirmation screen should say it installs into the free space you made (about the size
-   you freed). If it mentions erasing the disk, power off.
+   you freed) and creates a **new** EFI partition there. If it mentions erasing the disk, or lists
+   the existing ~314 MB EFI partition as formatted, used as `/boot` or changed in any way, power off.
 6. Set your disk password, user name and password, and let it finish. No Wi-Fi is needed.
 
 The Touch Bar stays black until the kit is installed, so there is no Esc key yet. You won't need it.
@@ -87,11 +87,15 @@ asked. It takes about five minutes. (If all you see is a line starting with `cur
 failed: check the internet connection and run the line again.)
 
 - If it ends with **Done**: shut down (not Restart), **wait 20 seconds**, press the power button.
-- If it ends with **Finished with problems** or **Stopped**: don't restart. Read the message,
-  fix what it says (usually the internet connection), and run `macbook-kit repair`.
+- If it ends with **Stopped**: don't restart. Fix what the message says (usually the internet
+  connection), then do what it says next (on a first install: paste the same line again).
+- If it ends with **Finished with problems**: don't restart; run `macbook-kit repair`.
 
 It also suggests copying the Touch Bar chip's software to a USB stick. Do that now: plug in a
-stick, and run the line it shows with your stick's name (`ls /run/media/$USER` lists the names).
+second stick (not the Omarchy installer stick, which can't be written to) and run
+`macbook-kit backup-t1 --to`. If several drives are plugged in, it asks you to name one; put the
+name in quotes, for example `macbook-kit backup-t1 --to "/run/media/$USER/USB DISK"`
+(`ls /run/media/$USER` lists the names).
 
 ## 6. Check
 
@@ -105,8 +109,10 @@ Hold **Option** while powering on: **Macintosh HD** is macOS, **EFI Boot** is Om
 
 ## If something goes wrong
 
-- **To go back to how things were** (after the kit or an update): power on and tap the space
-  bar as soon as the Omarchy boot screen appears to open its menu. Open **Snapshots** and pick
+- **To go back to how things were** (after the kit or an update): press the power button and
+  right away keep tapping the space bar (about twice a second) until a menu titled **Omarchy
+  Bootloader** appears. If the Omarchy logo and password box appear instead, you were too late:
+  hold the power button until the Mac switches off, and try again. Open **Snapshots** and pick
   the one from before the change. After you log in, click the restore notification (or run
   `omarchy snapshot restore` in a terminal) so it sticks; otherwise the next start is back to
   the broken state.
@@ -120,13 +126,14 @@ Hold **Option** while powering on: **Macintosh HD** is macOS, **EFI Boot** is Om
 You may want the space back one day. The kit doesn't do this for you; whoever does it (you, or
 someone helping) must follow these rules:
 
-1. Make sure the Touch Bar chip's software is on a USB stick
-   (`macbook-kit backup-t1 --to /run/media/$USER/YOUR-STICK`).
+1. Make sure the Touch Bar chip's software is on a USB stick (`macbook-kit backup-t1 --to`).
 2. Delete **only the macOS APFS container**. Keep the small **EFI** partition (`disk0s1`, about
    314 MB): it holds the Touch Bar chip's software.
 3. Never reinstall Omarchy over the whole disk unless you have that USB copy. If you ever do, the
-   Touch Bar and Esc key go dark until you run
-   `macbook-kit restore-t1 --from /run/media/$USER/YOUR-STICK/macbook-t1-firmware-DATE`.
+   Touch Bar and Esc key go dark. Reinstall the kit (step 5), then plug in the stick and run
+   `macbook-kit restore-t1 --from "/run/media/$USER/STICK NAME/macbook-t1-firmware-DATE"`.
+   This should bring them back but is untested on this Mac; if it doesn't,
+   [t1-revive](https://github.com/niconistal/t1-revive) can rebuild the files from Apple's servers.
 
 Note: the freed macOS space sits *before* Omarchy's partitions, so Omarchy can't simply grow
 into it; you'd use it as a separate drive.

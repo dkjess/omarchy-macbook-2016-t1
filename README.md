@@ -45,18 +45,17 @@ The Omarchy menu gets a **MacBook** section:
 
 After every Omarchy update the kit checks that the Touch Bar and audio drivers were rebuilt for
 the new kernel, and tells you if not. Omarchy also saves a snapshot before each update. To go
-back to one: power on and tap the space bar as soon as the Omarchy boot screen appears, open
-**Snapshots**, pick the one from before the change, and after logging in click the restore
-notification (or run `omarchy snapshot restore`) so it sticks.
+back to one, see [If something goes wrong](docs/INSTALL-GUIDE.md#if-something-goes-wrong).
 
 ## Before you ever remove macOS
 
 The Touch Bar chip loads its software from macOS's small EFI partition every time the Mac
 powers on. Erase that partition and the Touch Bar, Esc key and camera go dark. The kit saves a
-copy of those files, but the copy is on the same disk, so also put one on a USB stick:
+copy of those files, but the copy is on the same disk, so also put one on a USB stick. Plug in
+a stick (not the Omarchy installer stick) and run:
 
 ```bash
-macbook-kit backup-t1 --to /run/media/$USER/YOUR-STICK
+macbook-kit backup-t1 --to
 ```
 
 See [the guide](docs/INSTALL-GUIDE.md#removing-macos-later) for how to remove macOS safely.

@@ -1,5 +1,5 @@
 # The macbook-kit command, its settings for the 15-inch 2016 MacBook Pro, and a copy of the whole kit
-# (so Repair works offline). Built from this repository by `macbook-kit setup`. The package name is
+# (Repair rebuilds from it). Built from this repository by `macbook-kit setup`. The package name is
 # deliberately unusual so no AUR package can ever be mistaken for it during `omarchy update`.
 
 pkgname=mbp2016-t1-kit
