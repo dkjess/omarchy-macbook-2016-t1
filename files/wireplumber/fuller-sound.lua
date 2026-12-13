@@ -2,15 +2,20 @@
 -- Loads the EQ graph inside the MacBook's own ALSA sink while that sink's active
 -- output route is a speaker route, and removes it for any other route
 -- (headphones) or when the setting macbook-kit.fuller-sound is false.
+-- The setting macbook-kit.fuller-sound-bass sets the bass amount (the graph's
+-- sum:Gain 2); changing it reloads the graph, which clicks once.
 
 cutils = require ("common-utils")
 log = Log.open_topic ("s-macbook-fuller-sound")
 
 SETTING = "macbook-kit.fuller-sound"
+BASS_SETTING = "macbook-kit.fuller-sound-bass"
+BASS_DEFAULT = 0.7
 KEY = "audioconvert.filter-graph.70"
 
 local graph = Conf.get_section_as_json ("macbook-kit.fuller-sound.graph")
-GRAPH = graph and graph:to_string () or nil
+-- The graph as Lua tables, so the bass amount can be put in before it is sent.
+GRAPH = graph and graph:parse () or nil
 local match = Conf.get_section_as_object ("macbook-kit.fuller-sound.match", {})
 SINK = match ["sink"]
 SPEAKER_ROUTES = {}
@@ -19,7 +24,7 @@ for _, r in ipairs (match ["speaker-routes"] or {}) do SPEAKER_ROUTES [r] = true
 -- "no route information" as speakers. Never set this on the Mac.
 NO_ROUTE_IS_SPEAKER = match ["no-route-is-speaker"] == true
 
--- node object.serial (never reused, unlike bound ids) -> true (graph sent) / false (cleared)
+-- node object.serial (never reused, unlike bound ids) -> the graph text sent, or false (cleared)
 applied = {}
 
 -- What the script is doing, for `macbook-kit status`:  pw-metadata -n macbook-kit 0 fuller-sound
@@ -37,6 +42,48 @@ end
 status_md:activate (Features.ALL, function (m, e)
   if e then log:warning ("no status metadata: " .. tostring (e)) else md_ready = true; publish (state) end
 end)
+
+-- Back to SPA-JSON text. Keys are sorted, so the same graph always gives the same text.
+function encode (v)
+  local t = type (v)
+  if t == "table" then
+    local out = {}
+    if v [1] ~= nil then
+      for _, x in ipairs (v) do out [#out + 1] = encode (x) end
+      return "[ " .. table.concat (out, " ") .. " ]"
+    end
+    local keys = {}
+    for k in pairs (v) do keys [#keys + 1] = k end
+    table.sort (keys)
+    for _, k in ipairs (keys) do out [#out + 1] = encode (k) .. " = " .. encode (v [k]) end
+    return "{ " .. table.concat (out, " ") .. " }"
+  elseif t == "string" then
+    return '"' .. (v:gsub ('[\\"]', '\\%0')) .. '"'
+  elseif t == "number" then
+    if math.type (v) == "integer" then return tostring (v) end
+    return string.format ("%.9g", v)
+  elseif t == "boolean" then
+    return tostring (v)
+  end
+  return "null"
+end
+
+function bassAmount ()
+  local amount = Settings.get_float (BASS_SETTING)
+  if type (amount) ~= "number" or amount ~= amount then return BASS_DEFAULT end
+  return math.max (0.0, math.min (1.2, amount))
+end
+
+-- The graph text with the bass amount in it. A graph without a "sum" node (one
+-- replaced by an override) is sent as it is.
+function graphText ()
+  for _, n in ipairs (GRAPH.nodes or {}) do
+    if n.name == "sum" and type (n.control) == "table" then
+      n.control ["Gain 2"] = bassAmount ()
+    end
+  end
+  return encode (GRAPH)
+end
 
 function speakerRouteActive (node)
   local dev_id = tonumber (node.properties ["device.id"])
@@ -64,13 +111,15 @@ function evaluate (node)
   end
   publish ((want and "on " or "off ") .. tostring (why))
   local id = node.properties ["object.serial"]
-  if applied [id] == want then return end
+  local text = want and graphText () or false
+  if applied [id] == text then return end
   node:set_params ("Props", Pod.Object {
     "Spa:Pod:Object:Param:Props", "Props",
-    params = Pod.Struct { KEY, want and GRAPH or Pod.None () }
+    params = Pod.Struct { KEY, text or Pod.None () }
   })
-  applied [id] = want
-  log:notice (node, (want and "EQ requested" or "EQ removed") .. " (" .. tostring (why) .. ")")
+  applied [id] = text
+  log:notice (node, (want and ("EQ requested, bass " .. bassAmount ()) or "EQ removed")
+    .. " (" .. tostring (why) .. ")")
 end
 
 function evaluateAll ()
@@ -123,6 +172,7 @@ SimpleEventHook {
 }:register ()
 
 Settings.subscribe (SETTING, function () evaluateAll () end)
+Settings.subscribe (BASS_SETTING, function () evaluateAll () end)
 
 if GRAPH == nil or SINK == nil then
   log:warning ("macbook-kit.fuller-sound.graph or .match is missing; doing nothing")

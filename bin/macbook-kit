@@ -11,12 +11,13 @@
 #                                      --to also copies it to DIR, or to the one USB stick plugged in
 #   macbook-kit restore-t1 [--from DIR]  put the saved Touch Bar chip firmware back
 #   macbook-kit sound [on|off|toggle]  fuller sound from the built-in speakers (on unless you turn it off)
+#   macbook-kit sound subtle|normal|strong|none  how much bass it adds (normal unless you choose)
 #
 # Run it as yourself, not with sudo: it asks for your password when it needs it.
 
 set -uo pipefail
 
-VERSION=0.2.0
+VERSION=0.3.0
 REPO_URL=${MACBOOK_KIT_REPO:-https://github.com/dkjess/omarchy-macbook-2016-t1}
 SUPPORTED_MODEL=MacBookPro13,3
 STATE_DIR=/var/lib/macbook-kit
@@ -34,6 +35,7 @@ HOOK_UPDATE=$HOME/.config/omarchy/hooks/post-update.d/macbook-kit
 HOOK_BOOT=$HOME/.config/omarchy/hooks/post-boot.d/macbook-kit
 USBMUXD_HELPER=/usr/lib/macbook-kit/usbmuxd-touchbar-override
 SOUND_SETTING=macbook-kit.fuller-sound
+BASS_SETTING=macbook-kit.fuller-sound-bass
 SOUND_CONF=/usr/share/wireplumber/wireplumber.conf.d/60-macbook-kit-fuller-sound.conf
 SOUND_SCRIPT=/usr/share/wireplumber/scripts/macbook-kit/fuller-sound.lua
 PACKAGES=(mbp2016-t1-touchbar-dkms mbp2016-t1-audio-dkms mbp2016-t1-kit)
@@ -366,7 +368,11 @@ menu_block() {
   // macbook-kit:start (added by macbook-kit; removed by 'macbook-kit uninstall')
   "macbook": {"icon":"󰌢","label":"MacBook","when":"command -v macbook-kit >/dev/null"},
   "macbook.status": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Status","description":"Check the Touch Bar, audio, Wi-Fi and sleep fixes","action":"$t 'macbook-kit status'"},
-  "macbook.sound": {"icon":"󰓃","when":"command -v macbook-kit >/dev/null","label":"Speaker sound","description":"Turn the fuller speaker sound on or off","action":"$t 'macbook-kit sound toggle'"},
+  "macbook.sound": {"icon":"󰓃","when":"command -v macbook-kit >/dev/null","label":"Speaker sound","description":"Fuller sound from the speakers, and how much bass"},
+  "macbook.sound.strong": {"icon":"󰓃","when":"command -v macbook-kit >/dev/null","label":"Strong bass","checked":"[[ \$(macbook-kit sound current) == strong ]]","action":"macbook-kit sound strong"},
+  "macbook.sound.normal": {"icon":"󰓃","when":"command -v macbook-kit >/dev/null","label":"Normal bass","checked":"[[ \$(macbook-kit sound current) == normal ]]","action":"macbook-kit sound normal"},
+  "macbook.sound.subtle": {"icon":"󰓃","when":"command -v macbook-kit >/dev/null","label":"Subtle bass","checked":"[[ \$(macbook-kit sound current) == subtle ]]","action":"macbook-kit sound subtle"},
+  "macbook.sound.off": {"icon":"󰖁","when":"command -v macbook-kit >/dev/null","label":"Off (plain stereo)","checked":"[[ \$(macbook-kit sound current) == off ]]","action":"macbook-kit sound off"},
   "macbook.repair": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Repair","description":"Rebuild the drivers and re-apply the fixes","action":"$t 'macbook-kit repair'"},
   "macbook.update": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Update","description":"Get the newest MacBook kit","action":"$t 'macbook-kit update'"},
   "macbook.uninstall": {"icon":"","when":"command -v macbook-kit >/dev/null","label":"Uninstall","description":"Remove the MacBook kit","action":"$t 'macbook-kit uninstall'"},
@@ -410,6 +416,34 @@ sound_setting() { # prints true or false, or nothing when WirePlumber has not lo
   return 0
 }
 
+bass_amount() { # prints the bass setting as WirePlumber has it (e.g. 0.700000), or nothing
+  local out; out=$(wpctl settings "$BASS_SETTING" 2>/dev/null) || return 0
+  [[ $out =~ Value:\ ([0-9.]+) ]] && echo "${BASH_REMATCH[1]}"
+  return 0
+}
+
+bass_name() { # subtle, normal, strong or none for the presets, the number for anything else,
+  # nothing when WirePlumber has no bass setting (an EQ from before 0.3.0 is still loaded)
+  local a=${1:-$(bass_amount)}
+  [[ -n $a ]] || return 0
+  case $(awk -v a="$a" 'BEGIN { printf "%.2f", a }') in
+    0.00) echo none ;; 0.35) echo subtle ;; 0.70) echo normal ;; 1.00) echo strong ;; *) echo "$a" ;;
+  esac
+}
+
+bass_words() { # for messages: "normal bass", "no extra bass"
+  local b; b=$(bass_name)
+  case $b in
+    "") echo "the older EQ (log out and back in for the bass levels)" ;;
+    none) echo "no extra bass" ;;
+    *) echo "$b bass" ;;
+  esac
+}
+
+bass_value() { # preset name -> setting value
+  case $1 in none) echo 0.0 ;; subtle) echo 0.35 ;; normal) echo 0.7 ;; strong) echo 1.0 ;; esac
+}
+
 sound_state() { # what the EQ script reports: "on <route>", "off <route or reason>", "no-output", or nothing
   local out; out=$(timeout 5 pw-metadata -n macbook-kit 0 fuller-sound 2>/dev/null) || return 0
   [[ $out =~ value:\'([^\']*)\' ]] && echo "${BASH_REMATCH[1]}"
@@ -436,7 +470,7 @@ sound_report() { # one line for the current state; returns 1 when something look
   case $setting in
     false) ok "fuller speaker sound is off, as you chose (Omarchy menu > MacBook > Speaker sound)" ;;
     true) case $state in
-      on*)          ok "fuller speaker sound is on (Omarchy menu > MacBook > Speaker sound)" ;;
+      on*)          ok "fuller speaker sound is on, with $(bass_words) (Omarchy menu > MacBook > Speaker sound)" ;;
       "off setting is off") ok "fuller speaker sound is on" ;;
       off*)         ok "fuller speaker sound is on, and paused while ${state#off } is in use (it is for the speakers only)" ;;
       no-output)    warn "fuller speaker sound is on, but the MacBook's speaker output is not there (its sound profile should be Analogue Stereo Output; see: pactl list cards | grep "Active Profile")"; return 1 ;;
@@ -458,25 +492,40 @@ step_sound() {
 }
 
 cmd_sound() {
+  # From the menu there is no terminal: say what went wrong in a notification as well.
+  [[ -t 1 ]] || die() { notify "Speaker sound" "$*"; printf 'Stopped: %s\n' "$*" >&2; exit 1; }
   command -v wpctl >/dev/null 2>&1 || die "wpctl is missing; is this Omarchy?"
   [[ -f $SOUND_CONF ]] || die "the speaker EQ is not installed; run: macbook-kit repair"
   local choice=${1:-} now; now=$(sound_setting)
+  if [[ $choice == current ]]; then # for the menu's check marks: off, or the bass preset
+    if [[ $now == false ]]; then echo off; elif [[ -n $now ]]; then bass_name; fi
+    return 0
+  fi
   if [[ -z $now ]]; then
     [[ -n $choice ]] && restart_sound && now=$(sound_setting)
     [[ -n $now ]] || die "the sound system has not loaded the speaker EQ yet; log out and back in, then try again"
     [[ $choice == toggle ]] && choice=on   # it was not running, so turning it "on" is what was meant
   fi
   if [[ $choice == toggle ]]; then if [[ $now == true ]]; then choice=off; else choice=on; fi; fi
-  local want
+  local want bass=
   case $choice in
     on) want=true ;; off) want=false ;;
+    none|subtle|normal|strong) want=true; bass=$choice ;;
     "") sound_report; return 0 ;;
-    *)  die "use: macbook-kit sound on, macbook-kit sound off, or macbook-kit sound toggle" ;;
+    *)  die "use: macbook-kit sound on, off, toggle, or a bass level: subtle, normal, strong, none" ;;
   esac
+  if [[ -n $bass ]]; then
+    if [[ -z $(bass_amount) ]]; then   # an older EQ is still loaded; this loads the new one
+      restart_sound
+      [[ -n $(bass_amount) ]] || die "the sound system has not loaded the new speaker EQ yet; log out and back in, then try again"
+    fi
+    wpctl settings --save "$BASS_SETTING" "$(bass_value "$bass")" >/dev/null 2>&1
+    [[ $(bass_name) == "$bass" ]] || die "could not change the bass setting"
+  fi
   wpctl settings --save "$SOUND_SETTING" "$want" >/dev/null 2>&1
   [[ $(sound_setting) == "$want" ]] || die "could not change the setting"
   if [[ $want == true ]]; then
-    ok "fuller speaker sound is on"; notify "Speaker sound" "Fuller sound is on"
+    ok "fuller speaker sound is on, with $(bass_words)"; notify "Speaker sound" "Fuller sound is on, with $(bass_words)"
   else
     ok "fuller speaker sound is off: the speakers get plain stereo, as without the kit"; notify "Speaker sound" "Fuller sound is off"
   fi
@@ -485,10 +534,12 @@ cmd_sound() {
 forget_sound_setting() { # uninstall: a reinstall starts with the EQ on again
   if systemctl --user is-active --quiet wireplumber 2>/dev/null; then
     wpctl settings --delete "$SOUND_SETTING" >/dev/null 2>&1 || true
+    wpctl settings --delete "$BASS_SETTING" >/dev/null 2>&1 || true
     sleep 1.5   # WirePlumber saves settings 1 s after a change, and drops the save if it stops first
     timeout 30 systemctl --user try-restart wireplumber >/dev/null 2>&1 || true
   fi
-  sed -i "/^${SOUND_SETTING//./\\.}=/d" "${XDG_STATE_HOME:-$HOME/.local/state}/wireplumber/sm-settings" 2>/dev/null || true
+  sed -i -e "/^${SOUND_SETTING//./\\.}=/d" -e "/^${BASS_SETTING//./\\.}=/d" \
+    "${XDG_STATE_HOME:-$HOME/.local/state}/wireplumber/sm-settings" 2>/dev/null || true
 }
 
 finish_setup() {
@@ -932,6 +983,6 @@ case ${1:-} in
   after-update) after_update ;;
   after-boot)   after_boot ;;
   version|--version) echo "macbook-kit $VERSION" ;;
-  ""|-h|--help|help) sed -n '2,15p' "$self" | sed 's/^# \{0,1\}//' ;;
+  ""|-h|--help|help) sed -n '2,16p' "$self" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command '$1' (try: macbook-kit help)" ;;
 esac

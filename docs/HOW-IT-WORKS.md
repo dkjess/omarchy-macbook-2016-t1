@@ -54,27 +54,38 @@ against kernel.org's published SHA-256 list, and caches the small `sound/hda` pa
 after setup the kit unmutes the internal microphone, once.
 
 **Fuller speaker sound.** The driver sends the same plain stereo to all four speakers (a tweeter
-and a woofer on each side), which sounds thin and harsh. The kit adds a gentle tone correction,
-in `/usr/share/wireplumber/wireplumber.conf.d/60-macbook-kit-fuller-sound.conf`
+and a woofer on each side), which sounds thin, harsh and quiet. The kit adds an EQ with a bass
+enhancer and a limiter, in `/usr/share/wireplumber/wireplumber.conf.d/60-macbook-kit-fuller-sound.conf`
 and `/usr/share/wireplumber/scripts/macbook-kit/fuller-sound.lua`:
 - It runs inside the MacBook's own sound output (WirePlumber's in-node filter graph), so no extra
   output appears and the volume keys, the volume display and output switching work as before.
 - It is on only while the speakers play: the script watches which port is active and removes the
   EQ when headphones are plugged in.
-- No steady tone comes out louder than without it (the most is −1.1 dB, at about 200 Hz). It sounds
-  fuller by cutting what makes the speakers thin: a steep high-pass at 120 Hz (bass they cannot play
-  only rattles), +4 dB of body around 200 Hz, −5 dB around 2.5 kHz where woofers and tweeters
-  overlap, and a little air above 7 kHz.
-- It is about 6 dB quieter at the same volume setting. At full volume that loudness is not
-  recoverable: if you need the speakers as loud as they go, turn the EQ off.
-- Very loud, squared-off music with strong bass around 150–300 Hz can briefly peak above full scale
-  and distort slightly. On this Mac the volume control comes after the EQ, so turning down does not
-  avoid that. Ordinary music and speech stay below it.
-- `macbook-kit sound off` (or Omarchy menu > MacBook > Speaker sound) turns it off and keeps it off;
-  `macbook-kit sound on` turns it back on. Both apply immediately, with a short click. Setup and
-  repair restart the sound system once when the EQ is new or changed (sound pauses for a moment).
-- `macbook-kit status` reports what the EQ is really doing: on, paused for headphones, or not
-  applied because the MacBook's speaker output is missing.
+- The tone: a steep high-pass at 120 Hz (bass the speakers cannot play only rattles them), +4 dB
+  of body around 200 Hz, −5 dB around 2.5 kHz where woofers and tweeters overlap, and +1.5 dB of air
+  above 7 kHz.
+- The bass enhancer: the speakers cannot play notes below about 120 Hz, but the ear hears a low
+  note from its overtones alone (the "missing fundamental"). The enhancer takes the 35–120 Hz bass,
+  makes its overtones (2 to 5 times the note), and mixes those in at 60–500 Hz, where the speakers
+  can play them. A 60 Hz note that was silent before comes back as its overtones. The amount is
+  set by the bass level: Subtle (0.35), Normal (0.7, the default), Strong (1.0) or none (0).
+- The limiter: with nothing to keep the peaks down, the old EQ had to be 6 dB quieter, and loud
+  bass could still distort. A look-ahead limiter now keeps every peak below full scale: at −2 dBFS
+  for most material, and at least 0.8 dB below in the hardest cases tested, including the peaks
+  that only appear between samples when the sound is resampled to the Mac's 44.1 kHz. So the EQ
+  is now about as loud as no EQ
+  (pink noise is 0.8 dB quieter). On very loud music with a hard kick drum, the limiter turns
+  everything down by about 4 dB at Normal bass (about 5 dB at Strong) for about 60 ms on each kick; on ordinary levels it does nothing.
+  If that "breathing" is audible, Subtle bass reduces it.
+- `macbook-kit sound strong`, `normal`, `subtle` or `none` sets the bass (and turns the EQ on);
+  `macbook-kit sound off` turns the EQ off and keeps it off, and `macbook-kit sound on` turns it
+  back on. The Omarchy menu > MacBook > Speaker sound offers Strong, Normal, Subtle and Off, with a
+  ✓ on the current one. Changes apply immediately, with a short click. Setup and repair restart
+  the sound system once when the EQ is new or changed (sound pauses for a moment).
+- `macbook-kit status` reports what the EQ is really doing: on (and with which bass level),
+  paused for headphones, or not applied because the MacBook's speaker output is missing.
+- It should cost about 1–2% of one processor core while sound plays (estimated, not yet measured
+  on the Mac), and adds 5 ms of delay.
 - If the EQ cannot load, the sound keeps working without it.
 The curve comes from published measurements of this model and calculation, not from listening on
 the Mac yet; the conf file explains how to change it.
@@ -143,7 +154,10 @@ Before changing anything, setup saves an Omarchy snapshot.
 - Headphones are loud (the codec's headphone gain is fixed at 0 dB); the internal mic is quiet and
   can stop working after headphones are plugged in (davidjo issue #29). Audio can be lost after
   hibernation (the kit does not set up hibernation).
-- The speaker EQ is only as good as the curve: it has not been tuned by ear on the Mac yet. Its
+- The speaker EQ is only as good as the curve: it has not been tuned by ear on the Mac yet, and
+  the bass enhancer's overtones can sound more like a growl than deep bass on some music. Bass
+  and low mids now play up to about 5 dB louder than in 0.2; if the speakers rattle or buzz at
+  full volume, choose Subtle bass or Off. Its
   headphone switch relies on the Mac's "Headphone Jack" sensor, which the driver provides; the
   switch itself has not been tried with headphones yet.
 - Some owners of this model report rare Radeon freezes ("ring gfx timeout"); there is no fix yet.
@@ -161,10 +175,15 @@ Before changing anything, setup saves an Omarchy snapshot.
   to end in the same container, with stand-ins for the Omarchy commands, and checks what is left.
 - `tests/sound/run.sh` runs PipeWire and WirePlumber in a container with a stand-in for the Mac's
   sound output that records what it would send to the speakers. It plays test tones through it and
-  checks the EQ's curve, switching it off and on, the volume control, that steady full-scale tones
-  are never boosted, restarts, the output disappearing and coming back, what status reports, and
-  that sound keeps working when the EQ is broken or missing. It cannot test the headphone switch:
+  checks the EQ's curve, switching it off and on, the volume control, each bass level, that no
+  peak reaches full scale (full-scale sines and squares, clipped noise, and a tone whose peaks fall
+  between samples, all with the strongest bass), restarts, the output disappearing and coming back,
+  what status reports, and that sound keeps working when the EQ is broken or missing. It cannot test the headphone switch:
   the stand-in output has no headphone jack.
+
+- `tests/mac-text-keys-in-container.sh` checks the Mac line keys extra: what it adds to Omarchy's
+  bindings file (run with stand-ins for Hyprland), that it can be added twice and removed cleanly,
+  and that it puts the file back if Hyprland refuses it.
 
 On 2026-12-13 the first two passed against `linux-omarchy 7.3.6-17`. That proves they build and install;
 only a real Mac can prove the drivers work.
@@ -211,12 +230,21 @@ fixes what had stopped building, packages it for Omarchy and tests it. Thank you
   and [t2linux](https://wiki.t2linux.org/guides/audio-config/). The EQ runs on
   [PipeWire](https://pipewire.org)'s built-in filters, loaded by
   [WirePlumber](https://gitlab.freedesktop.org/pipewire/wireplumber).
+- The bass enhancer uses the long-known "missing fundamental" effect of hearing, the same idea as
+  the bass enhancers in audio apps such as [Calf Studio Gear](https://calf-studio-gear.org)'s Bass
+  Enhancer (used by EasyEffects). The kit's is built from PipeWire's built-in filters, so nothing
+  extra is installed; while designing it, it was measured side by side with Calf's Bass Enhancer and
+  the [x42](https://x42-plugins.com) limiter.
 
 **Danish Mac keyboard (extra)**
 - The layout is Apple's own: it is read from macOS's Danish keyboard layout on the Mac, and checked
   against the [Unicode CLDR](https://cldr.unicode.org) keyboard data. It builds on the `dk(mac)`
   layout from [xkeyboard-config](https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config)
   and is compiled with [libxkbcommon](https://xkbcommon.org).
+
+**Mac line keys (extra)**
+- Sends the key the same way as Omarchy's own Command + C and Command + V shortcuts, using
+  [Hyprland](https://hypr.land)'s `send_key_state`.
 
 **Omarchy and Arch Linux**
 - [Omarchy](https://omarchy.org) by DHH and the Omarchy team, which already handles the keyboard,

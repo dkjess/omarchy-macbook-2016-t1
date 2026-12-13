@@ -64,9 +64,11 @@ See [the guide](docs/INSTALL-GUIDE.md#removing-macos-later) for how to remove ma
 
 - **Sleep**: closing the lid puts the Mac to sleep; press a key to wake it. Sleep uses more
   battery than on macOS (a full charge lasts roughly 3.5–5 hours asleep).
-- **Fuller speaker sound**: the kit adds a gentle tone correction to the speakers (less harsh, a
-  little warmer). It is about 6 dB quieter, and never applies to headphones. Turn it off or on in the Omarchy menu > MacBook >
-  Speaker sound (or `macbook-kit sound off`).
+- **Fuller speaker sound**: the kit makes the speakers less harsh and warmer, and adds bass you can
+  hear: the speakers cannot play deep bass, so it plays the bass notes' overtones and your ear fills
+  in the rest. A limiter keeps loud music from clipping. It never applies to headphones. Choose
+  Strong, Normal or Subtle bass, or Off, in the Omarchy menu > MacBook > Speaker sound (or
+  `macbook-kit sound strong`, `normal`, `subtle`, `off`).
 - **Headphones are loud**: start with the volume low. The internal microphone is quiet by design.
 - **Touch Bar brightness** is fixed; the bar does not dim on its own.
 - **Not supported**: Touch ID, and the automatic screen brightness sensor.
@@ -86,8 +88,31 @@ Alt for Omarchy's shortcuts.
 curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016-t1/main/extras/danish-mac-keyboard/install.sh | bash
 ```
 
-To undo it, run the same line with `| bash -s -- --remove` at the end. The layout was read from
+To undo it:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016-t1/main/extras/danish-mac-keyboard/install.sh | bash -s -- --remove
+```
+
+The layout was read from
 macOS itself (`extras/danish-mac-keyboard/read-macos-layout.swift`) and is checked key by key.
+
+## Extra: Mac line keys
+
+Optional, and separate from the kit. **Command + Left** and **Command + Right** go to the start
+and end of the line, as on a Mac. Omarchy normally uses those two keys to move between windows side
+by side; that moves to **Command + Control + Left** and **Right**. (Those keys used to switch
+tabs in a window group; that still works with Command + Alt + Tab.)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016-t1/main/extras/mac-text-keys/install.sh | bash
+```
+
+To undo it:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016-t1/main/extras/mac-text-keys/install.sh | bash -s -- --remove
+```
 
 ## What it changes
 

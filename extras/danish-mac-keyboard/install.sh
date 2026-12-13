@@ -74,5 +74,6 @@ cat <<'EOF'
   Hold Right Option for the Option characters: @ is Right Option + ' (the key left of Return),
   [ ] are Right Option + 8 9, { } add Shift, | is Right Option + i, \ is Right Option + Shift + 7.
   Left Option stays Alt for Omarchy's shortcuts.
-  Undo: run this line again with  | bash -s -- --remove  at the end.
+  To undo it, paste this line:
+    curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016-t1/main/extras/danish-mac-keyboard/install.sh | bash -s -- --remove
 EOF

@@ -3,7 +3,7 @@
 # deliberately unusual so no AUR package can ever be mistaken for it during `omarchy update`.
 
 pkgname=mbp2016-t1-kit
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Hardware fixes for the 15-inch 2016 MacBook Pro (T1) on Omarchy: Touch Bar, audio, speaker EQ, Wi-Fi, sleep'
 arch=('any')

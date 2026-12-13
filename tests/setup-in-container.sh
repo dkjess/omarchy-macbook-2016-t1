@@ -62,12 +62,16 @@ raw=open(\\\"$H/.config/omarchy/extensions/omarchy-menu.jsonc\\\").read()
 s=re.sub(r\\\"(?m)^\\\\s*//[^\\\\n]*(\\\\n|$)\\\",\\\"\\\",raw); s=re.sub(r\\\",(\\\\s*[}\\\\]])\\\",r\\\"\\\\1\\\",s)
 d=json.loads(s); assert set(d)>={\\\"personal\\\",\\\"macbook\\\",\\\"macbook.status\\\",\\\"macbook.uninstall\\\"}, d
 assert all(d[k][\\\"icon\\\"] for k in d if k.startswith(\\\"macbook\\\")); assert d[\\\"macbook\\\"][\\\"when\\\"]
+assert all(d[\\\"macbook.sound.\\\"+b][\\\"checked\\\"] and d[\\\"macbook.sound.\\\"+b][\\\"action\\\"]==\\\"macbook-kit sound \\\"+b for b in (\\\"strong\\\",\\\"normal\\\",\\\"subtle\\\",\\\"off\\\"))
 \""
   check "hooks exit quietly when the kit is gone" "env PATH=/nonexistent /bin/bash $H/.config/omarchy/hooks/post-update.d/macbook-kit"
   check "speaker EQ installed where WirePlumber looks" "[ -f /usr/share/wireplumber/wireplumber.conf.d/60-macbook-kit-fuller-sound.conf ] && [ -f /usr/share/wireplumber/scripts/macbook-kit/fuller-sound.lua ]"
   check "setup says when the speaker EQ starts" "grep -q \"speaker EQ starts the next time you log in\" /tmp/setup1.log"
   su builder -c "macbook-kit sound off" >/tmp/sound.log 2>&1; rc=$?
   check "sound command stops cleanly with no sound system running" "[ $rc -ne 0 ] && grep -q \"log out and back in\" /tmp/sound.log"
+  su builder -c "macbook-kit sound strong" >/tmp/sound.log 2>&1; rc=$?
+  check "bass level stops cleanly with no sound system running" "[ $rc -ne 0 ] && grep -q \"log out and back in\" /tmp/sound.log"
+  check "menu check marks run quietly with no sound system running" "su builder -c \"macbook-kit sound current\" >/tmp/cur.log 2>&1 && [ ! -s /tmp/cur.log ]"
 
   echo "=== T1 backup to a USB stick, restore with no EFI partition"
   su builder -c "macbook-kit backup-t1 --to /tmp/stick" 2>&1 | tail -3
@@ -91,7 +95,7 @@ assert all(d[k][\\\"icon\\\"] for k in d if k.startswith(\\\"macbook\\\")); asse
   check "update check rebuilt the Touch Bar module" "dkms status | grep \"macbook-touchbar/0.3.0, $K, x86_64: installed\" >/dev/null"
   check "update check re-added IgnorePkg" "grep -q \"^IgnorePkg = mbp2016\" /etc/pacman.conf"
 
-  check "child menu rows carry the when-guard" "[ \$(grep -c \"\\\"when\\\":\\\"command -v macbook-kit\" $H/.config/omarchy/extensions/omarchy-menu.jsonc) -eq 6 ]"
+  check "child menu rows carry the when-guard" "[ \$(grep -c \"\\\"when\\\":\\\"command -v macbook-kit\" $H/.config/omarchy/extensions/omarchy-menu.jsonc) -eq 10 ]"
   echo "=== uninstall"
   su builder -c "macbook-kit uninstall </dev/null" >/tmp/uninstall.log 2>&1; rc=$?
   tail -14 /tmp/uninstall.log
