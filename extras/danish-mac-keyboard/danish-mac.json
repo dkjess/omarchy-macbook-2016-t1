@@ -1,0 +1,1080 @@
+[
+  {
+    "key" : "TLDE",
+    "levels" : [
+      {
+        "char" : "$",
+        "dead" : false
+      },
+      {
+        "char" : "§",
+        "dead" : false
+      },
+      {
+        "char" : "",
+        "dead" : false
+      },
+      {
+        "char" : "'",
+        "dead" : false
+      }
+    ],
+    "maccode" : 10
+  },
+  {
+    "key" : "LSGT",
+    "levels" : [
+      {
+        "char" : "<",
+        "dead" : false
+      },
+      {
+        "char" : ">",
+        "dead" : false
+      },
+      {
+        "char" : "≤",
+        "dead" : false
+      },
+      {
+        "char" : "≥",
+        "dead" : false
+      }
+    ],
+    "maccode" : 50
+  },
+  {
+    "key" : "AE01",
+    "levels" : [
+      {
+        "char" : "1",
+        "dead" : false
+      },
+      {
+        "char" : "!",
+        "dead" : false
+      },
+      {
+        "char" : "¡",
+        "dead" : false
+      },
+      {
+        "char" : "¯",
+        "dead" : false
+      }
+    ],
+    "maccode" : 18
+  },
+  {
+    "key" : "AE02",
+    "levels" : [
+      {
+        "char" : "2",
+        "dead" : false
+      },
+      {
+        "char" : "\"",
+        "dead" : false
+      },
+      {
+        "char" : "“",
+        "dead" : false
+      },
+      {
+        "char" : "”",
+        "dead" : false
+      }
+    ],
+    "maccode" : 19
+  },
+  {
+    "key" : "AE03",
+    "levels" : [
+      {
+        "char" : "3",
+        "dead" : false
+      },
+      {
+        "char" : "#",
+        "dead" : false
+      },
+      {
+        "char" : "§",
+        "dead" : false
+      },
+      {
+        "char" : "$",
+        "dead" : false
+      }
+    ],
+    "maccode" : 20
+  },
+  {
+    "key" : "AE04",
+    "levels" : [
+      {
+        "char" : "4",
+        "dead" : false
+      },
+      {
+        "char" : "€",
+        "dead" : false
+      },
+      {
+        "char" : "£",
+        "dead" : false
+      },
+      {
+        "char" : "¢",
+        "dead" : false
+      }
+    ],
+    "maccode" : 21
+  },
+  {
+    "key" : "AE05",
+    "levels" : [
+      {
+        "char" : "5",
+        "dead" : false
+      },
+      {
+        "char" : "%",
+        "dead" : false
+      },
+      {
+        "char" : "∞",
+        "dead" : false
+      },
+      {
+        "char" : "‰",
+        "dead" : false
+      }
+    ],
+    "maccode" : 23
+  },
+  {
+    "key" : "AE06",
+    "levels" : [
+      {
+        "char" : "6",
+        "dead" : false
+      },
+      {
+        "char" : "&",
+        "dead" : false
+      },
+      {
+        "char" : "™",
+        "dead" : false
+      },
+      {
+        "char" : "˜",
+        "dead" : false
+      }
+    ],
+    "maccode" : 22
+  },
+  {
+    "key" : "AE07",
+    "levels" : [
+      {
+        "char" : "7",
+        "dead" : false
+      },
+      {
+        "char" : "\/",
+        "dead" : false
+      },
+      {
+        "char" : "¶",
+        "dead" : false
+      },
+      {
+        "char" : "\\",
+        "dead" : false
+      }
+    ],
+    "maccode" : 26
+  },
+  {
+    "key" : "AE08",
+    "levels" : [
+      {
+        "char" : "8",
+        "dead" : false
+      },
+      {
+        "char" : "(",
+        "dead" : false
+      },
+      {
+        "char" : "[",
+        "dead" : false
+      },
+      {
+        "char" : "{",
+        "dead" : false
+      }
+    ],
+    "maccode" : 28
+  },
+  {
+    "key" : "AE09",
+    "levels" : [
+      {
+        "char" : "9",
+        "dead" : false
+      },
+      {
+        "char" : ")",
+        "dead" : false
+      },
+      {
+        "char" : "]",
+        "dead" : false
+      },
+      {
+        "char" : "}",
+        "dead" : false
+      }
+    ],
+    "maccode" : 25
+  },
+  {
+    "key" : "AE10",
+    "levels" : [
+      {
+        "char" : "0",
+        "dead" : false
+      },
+      {
+        "char" : "=",
+        "dead" : false
+      },
+      {
+        "char" : "≠",
+        "dead" : false
+      },
+      {
+        "char" : "≈",
+        "dead" : false
+      }
+    ],
+    "maccode" : 29
+  },
+  {
+    "key" : "AE11",
+    "levels" : [
+      {
+        "char" : "+",
+        "dead" : false
+      },
+      {
+        "char" : "?",
+        "dead" : false
+      },
+      {
+        "char" : "±",
+        "dead" : false
+      },
+      {
+        "char" : "¿",
+        "dead" : false
+      }
+    ],
+    "maccode" : 27
+  },
+  {
+    "key" : "AE12",
+    "levels" : [
+      {
+        "char" : "´",
+        "dead" : true
+      },
+      {
+        "char" : "`",
+        "dead" : true
+      },
+      {
+        "char" : "'",
+        "dead" : false
+      },
+      {
+        "char" : "⁄",
+        "dead" : false
+      }
+    ],
+    "maccode" : 24
+  },
+  {
+    "key" : "AD01",
+    "levels" : [
+      {
+        "char" : "q",
+        "dead" : false
+      },
+      {
+        "char" : "Q",
+        "dead" : false
+      },
+      {
+        "char" : "°",
+        "dead" : false
+      },
+      {
+        "char" : "•",
+        "dead" : false
+      }
+    ],
+    "maccode" : 12
+  },
+  {
+    "key" : "AD02",
+    "levels" : [
+      {
+        "char" : "w",
+        "dead" : false
+      },
+      {
+        "char" : "W",
+        "dead" : false
+      },
+      {
+        "char" : "∑",
+        "dead" : false
+      },
+      {
+        "char" : "˚",
+        "dead" : false
+      }
+    ],
+    "maccode" : 13
+  },
+  {
+    "key" : "AD03",
+    "levels" : [
+      {
+        "char" : "e",
+        "dead" : false
+      },
+      {
+        "char" : "E",
+        "dead" : false
+      },
+      {
+        "char" : "é",
+        "dead" : false
+      },
+      {
+        "char" : "É",
+        "dead" : false
+      }
+    ],
+    "maccode" : 14
+  },
+  {
+    "key" : "AD04",
+    "levels" : [
+      {
+        "char" : "r",
+        "dead" : false
+      },
+      {
+        "char" : "R",
+        "dead" : false
+      },
+      {
+        "char" : "®",
+        "dead" : false
+      },
+      {
+        "char" : "Â",
+        "dead" : false
+      }
+    ],
+    "maccode" : 15
+  },
+  {
+    "key" : "AD05",
+    "levels" : [
+      {
+        "char" : "t",
+        "dead" : false
+      },
+      {
+        "char" : "T",
+        "dead" : false
+      },
+      {
+        "char" : "†",
+        "dead" : false
+      },
+      {
+        "char" : "‡",
+        "dead" : false
+      }
+    ],
+    "maccode" : 17
+  },
+  {
+    "key" : "AD06",
+    "levels" : [
+      {
+        "char" : "y",
+        "dead" : false
+      },
+      {
+        "char" : "Y",
+        "dead" : false
+      },
+      {
+        "char" : "¥",
+        "dead" : false
+      },
+      {
+        "char" : "Ÿ",
+        "dead" : false
+      }
+    ],
+    "maccode" : 16
+  },
+  {
+    "key" : "AD07",
+    "levels" : [
+      {
+        "char" : "u",
+        "dead" : false
+      },
+      {
+        "char" : "U",
+        "dead" : false
+      },
+      {
+        "char" : "ü",
+        "dead" : false
+      },
+      {
+        "char" : "Ü",
+        "dead" : false
+      }
+    ],
+    "maccode" : 32
+  },
+  {
+    "key" : "AD08",
+    "levels" : [
+      {
+        "char" : "i",
+        "dead" : false
+      },
+      {
+        "char" : "I",
+        "dead" : false
+      },
+      {
+        "char" : "|",
+        "dead" : false
+      },
+      {
+        "char" : "ı",
+        "dead" : false
+      }
+    ],
+    "maccode" : 34
+  },
+  {
+    "key" : "AD09",
+    "levels" : [
+      {
+        "char" : "o",
+        "dead" : false
+      },
+      {
+        "char" : "O",
+        "dead" : false
+      },
+      {
+        "char" : "œ",
+        "dead" : false
+      },
+      {
+        "char" : "Œ",
+        "dead" : false
+      }
+    ],
+    "maccode" : 31
+  },
+  {
+    "key" : "AD10",
+    "levels" : [
+      {
+        "char" : "p",
+        "dead" : false
+      },
+      {
+        "char" : "P",
+        "dead" : false
+      },
+      {
+        "char" : "π",
+        "dead" : false
+      },
+      {
+        "char" : "∏",
+        "dead" : false
+      }
+    ],
+    "maccode" : 35
+  },
+  {
+    "key" : "AD11",
+    "levels" : [
+      {
+        "char" : "å",
+        "dead" : false
+      },
+      {
+        "char" : "Å",
+        "dead" : false
+      },
+      {
+        "char" : "‘",
+        "dead" : false
+      },
+      {
+        "char" : "’",
+        "dead" : false
+      }
+    ],
+    "maccode" : 33
+  },
+  {
+    "key" : "AD12",
+    "levels" : [
+      {
+        "char" : "¨",
+        "dead" : true
+      },
+      {
+        "char" : "^",
+        "dead" : true
+      },
+      {
+        "char" : "~",
+        "dead" : true
+      },
+      {
+        "char" : "^",
+        "dead" : false
+      }
+    ],
+    "maccode" : 30
+  },
+  {
+    "key" : "AC01",
+    "levels" : [
+      {
+        "char" : "a",
+        "dead" : false
+      },
+      {
+        "char" : "A",
+        "dead" : false
+      },
+      {
+        "char" : "ª",
+        "dead" : false
+      },
+      {
+        "char" : "Ê",
+        "dead" : false
+      }
+    ],
+    "maccode" : 0
+  },
+  {
+    "key" : "AC02",
+    "levels" : [
+      {
+        "char" : "s",
+        "dead" : false
+      },
+      {
+        "char" : "S",
+        "dead" : false
+      },
+      {
+        "char" : "ß",
+        "dead" : false
+      },
+      {
+        "char" : "ˇ",
+        "dead" : false
+      }
+    ],
+    "maccode" : 1
+  },
+  {
+    "key" : "AC03",
+    "levels" : [
+      {
+        "char" : "d",
+        "dead" : false
+      },
+      {
+        "char" : "D",
+        "dead" : false
+      },
+      {
+        "char" : "∂",
+        "dead" : false
+      },
+      {
+        "char" : "˘",
+        "dead" : false
+      }
+    ],
+    "maccode" : 2
+  },
+  {
+    "key" : "AC04",
+    "levels" : [
+      {
+        "char" : "f",
+        "dead" : false
+      },
+      {
+        "char" : "F",
+        "dead" : false
+      },
+      {
+        "char" : "ƒ",
+        "dead" : false
+      },
+      {
+        "char" : "ﬁ",
+        "dead" : false
+      }
+    ],
+    "maccode" : 3
+  },
+  {
+    "key" : "AC05",
+    "levels" : [
+      {
+        "char" : "g",
+        "dead" : false
+      },
+      {
+        "char" : "G",
+        "dead" : false
+      },
+      {
+        "char" : "©",
+        "dead" : false
+      },
+      {
+        "char" : "Á",
+        "dead" : false
+      }
+    ],
+    "maccode" : 5
+  },
+  {
+    "key" : "AC06",
+    "levels" : [
+      {
+        "char" : "h",
+        "dead" : false
+      },
+      {
+        "char" : "H",
+        "dead" : false
+      },
+      {
+        "char" : "«",
+        "dead" : false
+      },
+      {
+        "char" : "»",
+        "dead" : false
+      }
+    ],
+    "maccode" : 4
+  },
+  {
+    "key" : "AC07",
+    "levels" : [
+      {
+        "char" : "j",
+        "dead" : false
+      },
+      {
+        "char" : "J",
+        "dead" : false
+      },
+      {
+        "char" : "‹",
+        "dead" : false
+      },
+      {
+        "char" : "›",
+        "dead" : false
+      }
+    ],
+    "maccode" : 38
+  },
+  {
+    "key" : "AC08",
+    "levels" : [
+      {
+        "char" : "k",
+        "dead" : false
+      },
+      {
+        "char" : "K",
+        "dead" : false
+      },
+      {
+        "char" : "∆",
+        "dead" : false
+      },
+      {
+        "char" : "˝",
+        "dead" : false
+      }
+    ],
+    "maccode" : 40
+  },
+  {
+    "key" : "AC09",
+    "levels" : [
+      {
+        "char" : "l",
+        "dead" : false
+      },
+      {
+        "char" : "L",
+        "dead" : false
+      },
+      {
+        "char" : "¬",
+        "dead" : false
+      },
+      {
+        "char" : "ﬂ",
+        "dead" : false
+      }
+    ],
+    "maccode" : 37
+  },
+  {
+    "key" : "AC10",
+    "levels" : [
+      {
+        "char" : "æ",
+        "dead" : false
+      },
+      {
+        "char" : "Æ",
+        "dead" : false
+      },
+      {
+        "char" : "ä",
+        "dead" : false
+      },
+      {
+        "char" : "Ä",
+        "dead" : false
+      }
+    ],
+    "maccode" : 41
+  },
+  {
+    "key" : "AC11",
+    "levels" : [
+      {
+        "char" : "ø",
+        "dead" : false
+      },
+      {
+        "char" : "Ø",
+        "dead" : false
+      },
+      {
+        "char" : "ö",
+        "dead" : false
+      },
+      {
+        "char" : "Ö",
+        "dead" : false
+      }
+    ],
+    "maccode" : 39
+  },
+  {
+    "key" : "BKSL",
+    "levels" : [
+      {
+        "char" : "'",
+        "dead" : false
+      },
+      {
+        "char" : "*",
+        "dead" : false
+      },
+      {
+        "char" : "@",
+        "dead" : false
+      },
+      {
+        "char" : "º",
+        "dead" : false
+      }
+    ],
+    "maccode" : 42
+  },
+  {
+    "key" : "AB01",
+    "levels" : [
+      {
+        "char" : "z",
+        "dead" : false
+      },
+      {
+        "char" : "Z",
+        "dead" : false
+      },
+      {
+        "char" : "Ω",
+        "dead" : false
+      },
+      {
+        "char" : "¸",
+        "dead" : false
+      }
+    ],
+    "maccode" : 6
+  },
+  {
+    "key" : "AB02",
+    "levels" : [
+      {
+        "char" : "x",
+        "dead" : false
+      },
+      {
+        "char" : "X",
+        "dead" : false
+      },
+      {
+        "char" : "…",
+        "dead" : false
+      },
+      {
+        "char" : "˙",
+        "dead" : false
+      }
+    ],
+    "maccode" : 7
+  },
+  {
+    "key" : "AB03",
+    "levels" : [
+      {
+        "char" : "c",
+        "dead" : false
+      },
+      {
+        "char" : "C",
+        "dead" : false
+      },
+      {
+        "char" : "ç",
+        "dead" : false
+      },
+      {
+        "char" : "Ç",
+        "dead" : false
+      }
+    ],
+    "maccode" : 8
+  },
+  {
+    "key" : "AB04",
+    "levels" : [
+      {
+        "char" : "v",
+        "dead" : false
+      },
+      {
+        "char" : "V",
+        "dead" : false
+      },
+      {
+        "char" : "√",
+        "dead" : false
+      },
+      {
+        "char" : "◊",
+        "dead" : false
+      }
+    ],
+    "maccode" : 9
+  },
+  {
+    "key" : "AB05",
+    "levels" : [
+      {
+        "char" : "b",
+        "dead" : false
+      },
+      {
+        "char" : "B",
+        "dead" : false
+      },
+      {
+        "char" : "∫",
+        "dead" : false
+      },
+      {
+        "char" : "Ë",
+        "dead" : false
+      }
+    ],
+    "maccode" : 11
+  },
+  {
+    "key" : "AB06",
+    "levels" : [
+      {
+        "char" : "n",
+        "dead" : false
+      },
+      {
+        "char" : "N",
+        "dead" : false
+      },
+      {
+        "char" : "ñ",
+        "dead" : false
+      },
+      {
+        "char" : "Ñ",
+        "dead" : false
+      }
+    ],
+    "maccode" : 45
+  },
+  {
+    "key" : "AB07",
+    "levels" : [
+      {
+        "char" : "m",
+        "dead" : false
+      },
+      {
+        "char" : "M",
+        "dead" : false
+      },
+      {
+        "char" : "µ",
+        "dead" : false
+      },
+      {
+        "char" : "˛",
+        "dead" : false
+      }
+    ],
+    "maccode" : 46
+  },
+  {
+    "key" : "AB08",
+    "levels" : [
+      {
+        "char" : ",",
+        "dead" : false
+      },
+      {
+        "char" : ";",
+        "dead" : false
+      },
+      {
+        "char" : "‚",
+        "dead" : false
+      },
+      {
+        "char" : "„",
+        "dead" : false
+      }
+    ],
+    "maccode" : 43
+  },
+  {
+    "key" : "AB09",
+    "levels" : [
+      {
+        "char" : ".",
+        "dead" : false
+      },
+      {
+        "char" : ":",
+        "dead" : false
+      },
+      {
+        "char" : "·",
+        "dead" : false
+      },
+      {
+        "char" : "÷",
+        "dead" : false
+      }
+    ],
+    "maccode" : 47
+  },
+  {
+    "key" : "AB10",
+    "levels" : [
+      {
+        "char" : "-",
+        "dead" : false
+      },
+      {
+        "char" : "_",
+        "dead" : false
+      },
+      {
+        "char" : "–",
+        "dead" : false
+      },
+      {
+        "char" : "—",
+        "dead" : false
+      }
+    ],
+    "maccode" : 44
+  },
+  {
+    "key" : "SPCE",
+    "levels" : [
+      {
+        "char" : " ",
+        "dead" : false
+      },
+      {
+        "char" : " ",
+        "dead" : false
+      },
+      {
+        "char" : " ",
+        "dead" : false
+      },
+      {
+        "char" : " ",
+        "dead" : false
+      }
+    ],
+    "maccode" : 49
+  }
+]

@@ -72,6 +72,20 @@ See [the guide](docs/INSTALL-GUIDE.md#removing-macos-later) for how to remove ma
   Not yet tested together with the kit's sleep settings. A few owners report rare graphics
   freezes that need a restart.
 
+## Extra: a Danish Mac keyboard
+
+Optional, and separate from the kit. It makes a Danish keyboard type exactly as macOS's Danish
+layout does: every key with Shift, Option and Shift + Option (@ is Option + ', [ ] are Option +
+8 9, | is Option + i, $ is the key left of 1). Use the **Right** Option key: Left Option stays
+Alt for Omarchy's shortcuts.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016-t1/main/extras/danish-mac-keyboard/install.sh | bash
+```
+
+To undo it, run the same line with `| bash -s -- --remove` at the end. The layout was read from
+macOS itself (`extras/danish-mac-keyboard/read-macos-layout.swift`) and is checked key by key.
+
 ## What it changes
 
 See [How it works](docs/HOW-IT-WORKS.md): every file, every setting, and the people whose work
