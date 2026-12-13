@@ -1,0 +1,34 @@
+# The macbook-kit command, its settings for the 15-inch 2016 MacBook Pro, and a copy of the whole kit
+# (so Repair works offline). Built from this repository by `macbook-kit setup`.
+
+pkgname=macbook-kit
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Hardware fixes for the 15-inch 2016 MacBook Pro (T1) on Omarchy: Touch Bar, audio, Wi-Fi, sleep'
+arch=('any')
+url='https://github.com/dkjess/omarchy-macbook-2016'
+license=('MIT')
+depends=('macbook-touchbar-dkms' 'macbook-audio-dkms' 'dkms' 'git' 'curl')
+backup=('etc/mkinitcpio.conf.d/macbook-kit-keyboard.conf')
+
+package() {
+  local kit="$startdir/../.."
+  install -d "$pkgdir/usr/share/macbook-kit"
+  cp -a "$kit/bin" "$kit/files" "$kit/docs" "$kit/README.md" "$kit/VERSION" "$kit/LICENSE" "$pkgdir/usr/share/macbook-kit/"
+  install -d "$pkgdir/usr/share/macbook-kit/packages"
+  local p
+  for p in macbook-touchbar-dkms macbook-audio-dkms; do
+    cp -a "$kit/packages/$p" "$pkgdir/usr/share/macbook-kit/packages/"
+    rm -rf "$pkgdir/usr/share/macbook-kit/packages/$p"/{src,pkg,tree,*.pkg.tar.*,*.log}
+  done
+  # this package's own folder holds the build in progress; copy just its recipe
+  install -Dm644 "$startdir/PKGBUILD" "$pkgdir/usr/share/macbook-kit/packages/macbook-kit/PKGBUILD"
+  chmod -R u=rwX,go=rX "$pkgdir/usr/share/macbook-kit"
+
+  install -Dm755 "$kit/bin/macbook-kit" "$pkgdir/usr/bin/macbook-kit"
+  install -Dm644 "$kit/files/90-macbook-kit-sleep.rules" "$pkgdir/usr/lib/udev/rules.d/90-macbook-kit-sleep.rules"
+  install -Dm755 "$kit/files/macbook-kit-thunderbolt.sleep" "$pkgdir/usr/lib/systemd/system-sleep/macbook-kit-thunderbolt"
+  install -Dm644 "$kit/files/macbook-kit-sleep.limine.conf" "$pkgdir/etc/limine-entry-tool.d/macbook-kit-sleep.conf"
+  install -Dm644 "$kit/files/macbook-kit-keyboard.mkinitcpio.conf" "$pkgdir/etc/mkinitcpio.conf.d/macbook-kit-keyboard.conf"
+  install -Dm644 "$kit/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

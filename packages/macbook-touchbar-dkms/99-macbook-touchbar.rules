@@ -1,0 +1,6 @@
+# Apple T1 iBridge (05ac:8600) on 2016/2017 Touch Bar MacBook Pros.
+# The Mac leaves the iBridge unconfigured. USB configuration 1 exposes the Touch Bar
+# keys (for apple-ibridge) and the FaceTime HD camera (uvcvideo). Keep it out of USB
+# autosuspend: the Touch Bar's suspend paths misbehave without this.
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="05ac", ATTR{idProduct}=="8600", ATTR{bConfigurationValue}="1"
+ACTION=="add|change|bind", SUBSYSTEM=="usb", ATTR{idVendor}=="05ac", ATTR{idProduct}=="8600", TEST=="power/control", ATTR{power/control}="on"

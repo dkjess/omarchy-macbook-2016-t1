@@ -1,0 +1,36 @@
+# Speakers, headphones and microphone for the 2016/2017 MacBook Pros with the Cirrus CS8409 audio
+# bridge (CS42L83 headphone codec + MAX98706 speaker amps), e.g. MacBookPro13,3.
+#
+# Driver: davidjo/snd_hda_macbookpro, vendored at commit 1931615 (2026-11-14), plus
+# linux-7.3.6-jacktbl.patch (davidjo PR #238, unmerged) so it builds on Linux 7.3.6 and later.
+# The DKMS build fetches the matching kernel's sound/hda sources from kernel.org once per kernel
+# version (see prepare-kernel-source.sh). The DKMS name is "macbook-audio".
+#
+# This is a local package: build it from this folder (macbook-kit does that for you).
+
+pkgname=macbook-audio-dkms
+pkgver=0.1.20261114
+pkgrel=1
+pkgdesc='Apple CS8409 audio driver for T1 MacBook Pros (davidjo/snd_hda_macbookpro, DKMS)'
+arch=('x86_64')
+url='https://github.com/davidjo/snd_hda_macbookpro'
+license=('GPL-2.0-only')
+depends=('dkms' 'curl' 'xz' 'tar' 'patch')
+
+prepare() {
+  rm -rf tree
+  cp -a "$startdir/snd_hda_macbookpro" tree
+  patch -d tree -Np1 <"$startdir/linux-7.3.6-jacktbl.patch"
+}
+
+package() {
+  local dst="$pkgdir/usr/src/macbook-audio-$pkgver"
+  install -d "$dst"
+  cp -a tree/patch_cirrus tree/makefiles "$dst/"
+  install -m644 tree/Makefile tree/patch_cs8409.c.diff tree/patch_cs8409.h.diff "$dst/"
+  install -m755 "$startdir/prepare-kernel-source.sh" "$dst/"
+  sed "s/@PKGVER@/$pkgver/" "$startdir/dkms.conf" >"$dst/dkms.conf"
+  chmod -R u=rwX,go=rX "$dst"
+
+  install -Dm644 tree/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -1,0 +1,645 @@
+#!/bin/bash
+# macbook-kit: hardware fixes for a 15-inch 2016 MacBook Pro with Touch Bar (MacBookPro13,3, T1 chip)
+# running Omarchy. Touch Bar, speakers and microphone, 5 GHz Wi-Fi, and lid-close sleep.
+#
+#   macbook-kit setup       install or re-apply everything (safe to run again)
+#   macbook-kit status      plain-English check of every fix
+#   macbook-kit repair      rebuild the drivers for every installed kernel and re-apply the fixes
+#   macbook-kit update      fetch the newest kit from GitHub and apply it
+#   macbook-kit uninstall   remove the kit and everything it changed
+#   macbook-kit backup-t1   save this Mac's Touch Bar chip firmware (done automatically by setup)
+#   macbook-kit restore-t1  put the saved Touch Bar chip firmware back
+#
+# Run it as yourself, not with sudo: it asks for your password when it needs it.
+
+set -uo pipefail
+
+VERSION=0.1.0
+REPO_URL=${MACBOOK_KIT_REPO:-https://github.com/dkjess/omarchy-macbook-2016}
+SUPPORTED_MODEL=MacBookPro13,3
+STATE_DIR=/var/lib/macbook-kit
+USER_STATE=${XDG_STATE_HOME:-$HOME/.local/state}/macbook-kit
+FW_DIR=/usr/lib/firmware/brcm
+NVRAM_GENERIC=$FW_DIR/brcmfmac43602-pcie.txt
+NVRAM_MODEL="$FW_DIR/brcmfmac43602-pcie.Apple Inc.-MacBookPro13,3.txt"
+MENU_FILE=$HOME/.config/omarchy/extensions/omarchy-menu.jsonc
+HOOK_UPDATE=$HOME/.config/omarchy/hooks/post-update.d/macbook-kit
+HOOK_BOOT=$HOME/.config/omarchy/hooks/post-boot.d/macbook-kit
+PACKAGES=(macbook-touchbar-dkms macbook-audio-dkms macbook-kit)
+DKMS_MODULES=(macbook-touchbar macbook-audio)
+
+# Where the kit's own files are: the installed copy, or the checkout this script was started from.
+self=$(readlink -f -- "${BASH_SOURCE[0]}")
+if [[ $self == /usr/bin/* ]]; then
+  KIT_ROOT=/usr/share/macbook-kit
+else
+  KIT_ROOT=$(cd -- "$(dirname -- "$self")/.." && pwd -P)
+fi
+
+# ---------------------------------------------------------------- output helpers
+
+if [[ -t 1 ]]; then
+  B=$'\e[1m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' N=$'\e[0m'
+else
+  B='' G='' Y='' R='' N=''
+fi
+step() { printf '\n%s==> %s%s\n' "$B" "$*" "$N"; }
+info() { printf '    %s\n' "$*"; }
+ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
+warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*"; }
+bad()  { printf '  %s✗%s %s\n' "$R" "$N" "$*"; }
+die()  { printf '\n%sStopped:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
+
+notify() { # headline body
+  command -v omarchy-notification-send >/dev/null 2>&1 &&
+    omarchy-notification-send -g 󰌢 -u normal "$1" "$2" >/dev/null 2>&1 || true
+}
+
+# ---------------------------------------------------------------- hardware facts
+
+model() { cat /sys/class/dmi/id/product_name 2>/dev/null || echo unknown; }
+
+t1_state() { # 8600 = T1 running (Touch Bar, camera), 1281 = T1 in recovery (firmware missing), none
+  local d
+  for d in /sys/bus/usb/devices/*/; do
+    [[ $(cat "$d/idVendor" 2>/dev/null) == 05ac ]] || continue
+    case $(cat "$d/idProduct" 2>/dev/null) in
+      8600) echo 8600; return ;;
+      1281) echo 1281; return ;;
+    esac
+  done
+  echo none
+}
+
+wifi_if() { local n; for n in /sys/class/net/*; do [[ -d $n/wireless ]] && { basename "$n"; return; }; done; }
+
+online() { curl -fsS --max-time 8 -o /dev/null https://archlinux.org 2>/dev/null || curl -fsS --max-time 8 -o /dev/null https://github.com 2>/dev/null; }
+
+kernels() { # installed kernels that have a modules tree
+  local m
+  for m in /usr/lib/modules/*/; do
+    [[ -f $m/modules.order || -d $m/kernel ]] && basename "$m"
+  done
+}
+
+kernel_pkgbase() { cat "/usr/lib/modules/$1/pkgbase" 2>/dev/null; }
+
+pkg_version() { pacman -Q "$1" 2>/dev/null | awk '{print $2}' | cut -d- -f1; }
+
+dkms_ok() { # module kernel -> true when built and installed for that kernel
+  local v; v=$(pkg_version "$1-dkms")
+  [[ -n $v ]] || return 1
+  dkms status -m "$1" -v "$v" -k "$2" 2>/dev/null | grep ': installed' >/dev/null
+}
+
+apple_esp() { # the partition of Apple's own EFI partition (holds the T1 firmware), if any
+  lsblk -rpno NAME,PARTTYPE,LABEL,FSTYPE 2>/dev/null |
+    awk 'tolower($2)=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b" && $3=="EFI" && $4=="vfat" {print $1; exit}'
+}
+
+boot_esp() { local m; for m in /boot /efi /boot/efi; do [[ $(findmnt -no FSTYPE "$m" 2>/dev/null) == vfat ]] && { echo "$m"; return; }; done; }
+
+# ---------------------------------------------------------------- sudo
+
+need_sudo() {
+  (( EUID == 0 )) && return 0
+  sudo -v || die "your password is needed to change system files"
+  # keep sudo fresh during long builds
+  ( while sleep 50; do kill -0 $$ 2>/dev/null || exit; sudo -n -v 2>/dev/null || exit; done ) &
+  SUDO_KEEPALIVE=$!
+  trap '[[ -n ${SUDO_KEEPALIVE:-} ]] && kill "$SUDO_KEEPALIVE" 2>/dev/null' EXIT
+}
+as_root() { if (( EUID == 0 )); then "$@"; else sudo "$@"; fi; }
+
+record() { as_root install -d "$STATE_DIR"; printf '%s\n' "$2" | as_root tee "$STATE_DIR/$1" >/dev/null; }
+recorded() { cat "$STATE_DIR/$1" 2>/dev/null; }
+
+# ---------------------------------------------------------------- steps
+
+preflight() {
+  (( EUID != 0 )) || die "run macbook-kit as yourself, without sudo (it asks for your password when needed)"
+  local m; m=$(model)
+  if [[ $m != "$SUPPORTED_MODEL" && -z ${MACBOOK_KIT_FORCE:-} ]]; then
+    die "this kit is made for the 15-inch 2016 MacBook Pro ($SUPPORTED_MODEL); this Mac is '$m'"
+  fi
+  command -v omarchy-version >/dev/null 2>&1 || die "Omarchy was not found; this kit is for Omarchy"
+  [[ -d $KIT_ROOT/packages/macbook-touchbar-dkms ]] || die "kit files missing in $KIT_ROOT"
+}
+
+step_snapshot() {
+  if command -v omarchy-snapshot >/dev/null 2>&1 && command -v snapper >/dev/null 2>&1; then
+    step "Saving a restore point first"
+    if as_root omarchy-snapshot create >/dev/null 2>&1; then
+      ok "restore point saved (pick it in the boot menu under Snapshots if anything goes wrong)"
+    else
+      warn "could not save a restore point; continuing"
+    fi
+  fi
+}
+
+wifi_mac() { # the MAC address to put in the Wi-Fi calibration file
+  local mac
+  mac=$(sed -n 's/^macaddr=//p' "$NVRAM_GENERIC" 2>/dev/null)
+  [[ $mac =~ ^([0-9a-f]{2}:){5}[0-9a-f]{2}$ && $mac != 00:90:4c:* ]] && { echo "$mac"; return; }
+  mac=${MACBOOK_KIT_WIFI_MAC:-}
+  [[ -n $mac ]] && { echo "${mac,,}"; return; }
+  local i; i=$(wifi_if)
+  mac=$(cat "/sys/class/net/$i/address" 2>/dev/null)
+  [[ -n $mac && $mac != 00:90:4c:* ]] && { echo "$mac"; return; }
+  # The chip reports a placeholder until calibrated. Use a stable, locally administered address
+  # derived from this installation's machine id (unique per install, never changes).
+  local h; h=$( { cat /etc/machine-id 2>/dev/null || cat /proc/sys/kernel/random/uuid; } | sha256sum | cut -c1-10)
+  printf '02:%s:%s:%s:%s:%s\n' "${h:0:2}" "${h:2:2}" "${h:4:2}" "${h:6:2}" "${h:8:2}"
+}
+
+step_wifi() {
+  step "Wi-Fi calibration (fast 5 GHz Wi-Fi)"
+  local mac tmp
+  mac=$(wifi_mac)
+  [[ $mac =~ ^([0-9a-f]{2}:){5}[0-9a-f]{2}$ ]] || die "could not work out a Wi-Fi address ('$mac'); set MACBOOK_KIT_WIFI_MAC=xx:xx:xx:xx:xx:xx"
+  tmp=$(mktemp)
+  sed "s/^macaddr=.*/macaddr=$mac/" "$KIT_ROOT/files/brcmfmac43602-pcie.txt" >"$tmp"
+  if cmp -s "$tmp" "$NVRAM_GENERIC" && cmp -s "$tmp" "$NVRAM_MODEL"; then
+    ok "already in place"
+    rm -f "$tmp"
+    return
+  fi
+  if [[ -f $NVRAM_GENERIC ]] && [[ -z $(recorded nvram) ]]; then
+    as_root install -d "$STATE_DIR/backup"
+    as_root cp -n "$NVRAM_GENERIC" "$STATE_DIR/backup/" 2>/dev/null || true
+  fi
+  as_root install -Dm644 "$tmp" "$NVRAM_GENERIC"
+  as_root install -Dm644 "$tmp" "$NVRAM_MODEL"
+  rm -f "$tmp"
+  record nvram "$mac"
+  ok "installed (Wi-Fi address $mac)"
+  if ! online; then
+    info "reloading the Wi-Fi driver so it picks up the calibration..."
+    as_root modprobe -r brcmfmac_wcc brcmfmac 2>/dev/null; as_root modprobe brcmfmac 2>/dev/null
+    sleep 5
+  fi
+}
+
+step_network() {
+  step "Checking the internet connection"
+  if online; then ok "online"; return; fi
+  die "no internet connection. Connect to Wi-Fi (click the network icon in the top bar), or plug in a USB-C network adapter, then run: macbook-kit setup"
+}
+
+step_packages_db() {
+  [[ -s /var/lib/pacman/sync/core.db ]] ||
+    die "Omarchy has not been updated yet. Open the Omarchy menu > Update > Omarchy, let it finish (no need to restart), then run: macbook-kit setup"
+}
+
+step_build_tools() {
+  step "Installing build tools and kernel headers"
+  local want=(base-devel dkms git) k pb
+  for k in $(kernels); do
+    pb=$(kernel_pkgbase "$k")
+    [[ -n $pb ]] && want+=("$pb-headers")
+  done
+  local missing=() p
+  for p in "${want[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p"); done
+  if (( ${#missing[@]} )); then
+    as_root pacman -S --needed --noconfirm "${missing[@]}" ||
+      die "could not install ${missing[*]}. Run the Omarchy update (menu > Update > Omarchy), then macbook-kit setup again"
+  fi
+  # Omarchy removes "orphaned" packages after every update. Keep the tools that rebuild the drivers.
+  as_root pacman -D --asexplicit dkms >/dev/null 2>&1 || true
+  for k in $(kernels); do
+    pb=$(kernel_pkgbase "$k"); [[ -n $pb ]] && as_root pacman -D --asexplicit "$pb-headers" >/dev/null 2>&1 || true
+  done
+  ok "ready"
+}
+
+step_remove_old_driver() {
+  pacman -Q macbook12-spi-driver-dkms >/dev/null 2>&1 || return 0
+  step "Removing Omarchy's old Touch Bar package (it cannot build on current kernels and blocks the working driver)"
+  local v
+  for v in $(dkms status -m macbook12-spi-driver 2>/dev/null | sed -n 's|^macbook12-spi-driver/\([^,:]*\).*|\1|p' | sort -u); do
+    as_root dkms remove -m macbook12-spi-driver -v "$v" --all >/dev/null 2>&1 || true
+  done
+  as_root pacman -R --noconfirm macbook12-spi-driver-dkms >/dev/null || die "could not remove macbook12-spi-driver-dkms"
+  ok "removed (your keyboard and trackpad use Linux's own driver and are not affected)"
+}
+
+step_install_packages() {
+  step "Building the Touch Bar and audio drivers"
+  info "This takes a few minutes. The audio driver downloads the Linux source (about 150 MB)"
+  info "the first time, and again only when Omarchy installs a new kernel version."
+  local work; work=$(mktemp -d)
+  cp -a "$KIT_ROOT/." "$work/kit"
+  local built=() p f
+  for p in "${PACKAGES[@]}"; do
+    # --nodeps: the packages depend on each other; pacman checks that when it installs them together.
+    ( cd "$work/kit/packages/$p" && makepkg -f --nodeps --noconfirm >"$work/$p.log" 2>&1 ) || {
+      tail -20 "$work/$p.log"; die "building the $p package failed (full log: $work/$p.log)"; }
+    f=$(ls "$work/kit/packages/$p/$p"-*.pkg.tar.zst 2>/dev/null | head -1)
+    [[ -n $f ]] || die "no package file produced for $p"
+    built+=("$f")
+  done
+  info "installing (the drivers compile now)..."
+  as_root pacman -U --noconfirm "${built[@]}" 2>&1 | grep -E '^(==>|macbook-|  ->)|rror|WARNING' | sed 's/^/    /'
+  for p in "${PACKAGES[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || die "$p did not install"; done
+  rm -rf "$work"
+  ok "packages installed"
+}
+
+step_verify_dkms() {
+  step "Checking the drivers were built for every installed kernel"
+  local k m all=1
+  for k in $(kernels); do
+    [[ -d /usr/lib/modules/$k/build ]] || { warn "kernel $k has no headers; skipping it"; continue; }
+    for m in "${DKMS_MODULES[@]}"; do
+      if ! dkms_ok "$m" "$k"; then
+        info "building $m for $k..."
+        as_root dkms install "$m/$(pkg_version "$m-dkms")" -k "$k" --force >/tmp/macbook-kit-dkms.log 2>&1 || true
+      fi
+      if dkms_ok "$m" "$k"; then ok "$m: ready for kernel $k"
+      else bad "$m: could not be built for kernel $k (log: /tmp/macbook-kit-dkms.log)"; all=0; fi
+    done
+  done
+  (( all )) || warn "some drivers did not build; the rest of the setup continues. Check 'macbook-kit status' after restarting."
+}
+
+step_system_fixes() {
+  step "Applying system fixes"
+
+  # Omarchy's NVMe sleep fix writes to PCI 01:00.0, which on the 15-inch is the Radeon GPU, not the SSD
+  # (omarchy issue #10826). The kit's own sleep settings cover the SSD properly.
+  if systemctl is-enabled omarchy-nvme-suspend-fix.service >/dev/null 2>&1; then
+    as_root systemctl disable omarchy-nvme-suspend-fix.service >/dev/null 2>&1
+    record nvme-unit disabled
+    ok "turned off Omarchy's NVMe sleep fix (it targets the graphics card on this model)"
+  fi
+
+  # usbmuxd (iPhone support) can grab the T1 chip's USB device and keep the Touch Bar dark.
+  local mux=/usr/lib/udev/rules.d/39-usbmuxd.rules dst=/etc/udev/rules.d/39-usbmuxd.rules tmp
+  if [[ -r $mux ]] && grep -q '5ac/8600' "$mux"; then
+    tmp=$(mktemp)
+    sed -e 's#|5ac/8600/\*##g' -e 's#5ac/8600/\*|##g' "$mux" >"$tmp"
+    if ! grep -q 8600 "$tmp"; then
+      as_root install -m644 "$tmp" "$dst"; record usbmuxd override
+      ok "iPhone support no longer grabs the Touch Bar chip"
+    else
+      warn "unexpected usbmuxd rule format; left alone (if the Touch Bar stays dark, see the README)"
+    fi
+    rm -f "$tmp"
+  fi
+
+  # The Mac's Option-key boot picker only lists \EFI\BOOT\BOOTX64.EFI. Put Omarchy's boot loader there.
+  local esp; esp=$(boot_esp)
+  if [[ -n $esp && -f $esp/EFI/limine/limine_x64.efi ]]; then
+    local fb=$esp/EFI/BOOT/BOOTX64.EFI
+    if [[ ! -e $fb ]]; then
+      as_root install -Dm644 "$esp/EFI/limine/limine_x64.efi" "$fb"; record bootx64 "$(sha256sum "$fb" | cut -d' ' -f1)"
+      ok "Omarchy now shows up when you hold Option at power-on"
+    elif [[ -n $(recorded bootx64) ]] && ! cmp -s "$esp/EFI/limine/limine_x64.efi" "$fb"; then
+      as_root install -m644 "$esp/EFI/limine/limine_x64.efi" "$fb"; record bootx64 "$(sha256sum "$fb" | cut -d' ' -f1)"
+      ok "refreshed the Option-key boot entry"
+    fi
+  fi
+
+  backup_t1 quiet
+
+  info "rebuilding the boot images (keyboard at the disk password prompt, sleep settings)..."
+  as_root omarchy-boot-rebuild >/tmp/macbook-kit-boot.log 2>&1 ||
+    die "rebuilding the boot images failed (log: /tmp/macbook-kit-boot.log). Your previous boot entries still work"
+  ok "boot images rebuilt"
+}
+
+install_user_bits() {
+  step "Adding the MacBook menu and update checks"
+  install -d "$(dirname "$HOOK_UPDATE")" "$(dirname "$HOOK_BOOT")"
+  printf '#!/bin/bash\n# Added by macbook-kit: check the MacBook drivers after every Omarchy update.\ncommand -v macbook-kit >/dev/null && macbook-kit after-update\n' >"$HOOK_UPDATE"
+  printf '#!/bin/bash\n# Added by macbook-kit: quick MacBook check after login.\ncommand -v macbook-kit >/dev/null && macbook-kit after-boot\n' >"$HOOK_BOOT"
+  chmod +x "$HOOK_UPDATE" "$HOOK_BOOT"
+  menu_add
+  ok "Omarchy menu > MacBook (Status, Repair, Update, Uninstall)"
+}
+
+menu_block() {
+  local t='omarchy-launch-floating-terminal-with-presentation'
+  cat <<EOF
+  // macbook-kit:start (added by macbook-kit; removed by 'macbook-kit uninstall')
+  "macbook": {"icon":"","label":"MacBook"},
+  "macbook.status": {"icon":"","label":"Status","description":"Check the Touch Bar, audio, Wi-Fi and sleep fixes","action":"$t 'macbook-kit status'"},
+  "macbook.repair": {"icon":"","label":"Repair","description":"Rebuild the drivers and re-apply the fixes","action":"$t 'macbook-kit repair'"},
+  "macbook.update": {"icon":"","label":"Update","description":"Get the newest MacBook kit","action":"$t 'macbook-kit update'"},
+  "macbook.uninstall": {"icon":"","label":"Uninstall","description":"Remove the MacBook kit","action":"$t 'macbook-kit uninstall'"},
+  // macbook-kit:end
+EOF
+}
+
+menu_remove() {
+  [[ -f $MENU_FILE ]] || return 0
+  sed -i '/\/\/ macbook-kit:start/,/\/\/ macbook-kit:end/d' "$MENU_FILE"
+}
+
+menu_add() {
+  install -d "$(dirname "$MENU_FILE")"
+  [[ -f $MENU_FILE ]] || printf '{\n}\n' >"$MENU_FILE"
+  menu_remove
+  # Insert right after the opening brace, so every entry of ours ends with a comma and the
+  # user's own entries are untouched (the menu allows trailing commas and full-line comments).
+  local block; block=$(menu_block)
+  awk -v block="$block" '!done && /^[[:space:]]*\{[[:space:]]*$/ { print; print block; done=1; next } { print }' \
+    "$MENU_FILE" >"$MENU_FILE.new" && mv "$MENU_FILE.new" "$MENU_FILE"
+  grep -q 'macbook-kit:start' "$MENU_FILE" || warn "could not add the menu entries to $MENU_FILE"
+}
+
+finish_setup() {
+  mkdir -p "$USER_STATE"
+  touch "$USER_STATE/first-boot-pending"
+  record installed "$VERSION"
+  step "Done"
+  if [[ $(t1_state) == 1281 ]]; then
+    warn "The Touch Bar chip's firmware is missing (it lives on macOS's EFI partition)."
+    info "Run 'macbook-kit restore-t1' if you have a backup, or see the README."
+  fi
+  cat <<EOF
+
+  ${B}Now shut the Mac down completely (not Restart), wait 10 seconds, and press the power button.${N}
+  The Touch Bar chip only resets on a full power-off.
+
+  After you log in, a notification tells you whether everything works.
+  You can check any time from the Omarchy menu > MacBook > Status.
+
+EOF
+}
+
+# ---------------------------------------------------------------- T1 firmware backup / restore
+
+with_apple_esp() { # callback-free helper: mounts Apple's EFI partition read-only at $1, returns 1 if absent
+  local dev; dev=$(apple_esp)
+  [[ -n $dev ]] || return 1
+  as_root mkdir -p "$1"
+  as_root mount -o ro "$dev" "$1" 2>/dev/null || return 1
+}
+
+backup_t1() {
+  local quiet=${1:-} dst=$STATE_DIR/t1-firmware mnt=/run/macbook-kit-apple-esp src
+  if as_root test -f "$dst/SHA256SUMS"; then
+    [[ -n $quiet ]] || ok "already backed up in $dst"
+    return 0
+  fi
+  if findmnt -rno TARGET "$mnt" >/dev/null 2>&1; then as_root umount "$mnt"; fi
+  if with_apple_esp "$mnt"; then
+    src=$mnt/EFI/APPLE/EMBEDDEDOS
+    if [[ -f $src/combined.memboot ]]; then
+      as_root install -d -m700 "$dst"
+      as_root cp "$src/combined.memboot" "$src/FDRData" "$src/version.plist" "$dst/" 2>/dev/null
+      as_root sh -c "cd '$dst' && sha256sum combined.memboot FDRData version.plist > SHA256SUMS"
+      ok "backed up the Touch Bar chip firmware to $dst (needed if you ever remove macOS)"
+    else
+      [[ -n $quiet ]] || warn "Apple's EFI partition has no Touch Bar chip firmware to back up"
+    fi
+    as_root umount "$mnt"
+  else
+    [[ -n $quiet ]] || warn "Apple's EFI partition was not found (macOS removed?); nothing to back up"
+  fi
+}
+
+restore_t1() {
+  local src=$STATE_DIR/t1-firmware mnt=/run/macbook-kit-apple-esp target
+  as_root test -f "$src/combined.memboot" || die "no saved Touch Bar chip firmware in $src"
+  as_root sh -c "cd '$src' && sha256sum -c --quiet SHA256SUMS" || die "the saved firmware does not match its checksums"
+  local dev; dev=$(apple_esp)
+  if [[ -n $dev ]]; then
+    as_root mkdir -p "$mnt"; as_root mount "$dev" "$mnt" || die "could not mount Apple's EFI partition"
+    target=$mnt/EFI/APPLE/EMBEDDEDOS
+  else
+    target=$(boot_esp)/EFI/APPLE/EMBEDDEDOS
+  fi
+  as_root install -d "$target"
+  as_root cp "$src/combined.memboot" "$src/FDRData" "$src/version.plist" "$target/"
+  sync
+  as_root sh -c "cd '$target' && sha256sum -c --quiet '$src/SHA256SUMS'" || die "copy check failed"
+  [[ -n $dev ]] && as_root umount "$mnt"
+  ok "Touch Bar chip firmware restored to $target"
+  info "Shut down completely, wait 10 seconds, and power on."
+}
+
+# ---------------------------------------------------------------- status
+
+status() {
+  local fails=0 warns=0 k m
+  printf '%sMacBook kit %s%s on %s, kernel %s, Omarchy %s\n\n' "$B" "$(recorded installed || echo '(not installed)')" "$N" \
+    "$(model)" "$(uname -r)" "$(omarchy-version 2>/dev/null || echo '?')"
+
+  # Touch Bar chip + Touch Bar
+  case $(t1_state) in
+    8600) ok "Touch Bar chip is running" ;;
+    1281) bad "Touch Bar chip is in recovery mode: its firmware is missing (try: macbook-kit restore-t1)"; ((fails++)) ;;
+    *)    bad "Touch Bar chip not found on USB"; ((fails++)) ;;
+  esac
+  if lsmod | grep '^apple_touchbar' >/dev/null; then ok "Touch Bar driver is loaded (Esc, brightness, volume; hold Fn for F1-F12)"
+  else bad "Touch Bar driver is not loaded"; ((fails++)); fi
+  if pacman -Q macbook12-spi-driver-dkms >/dev/null 2>&1; then
+    bad "Omarchy's old Touch Bar package came back (run: macbook-kit repair)"; ((fails++)); fi
+  if pacman -Q apple-ib-drv-dkms >/dev/null 2>&1; then
+    warn "Omarchy now ships its own Touch Bar driver (apple-ib-drv-dkms). Run 'macbook-kit update' to hand over to it."; ((warns++)); fi
+
+  # Audio
+  local cs; cs=$(modinfo -n snd_hda_codec_cs8409 2>/dev/null)
+  if [[ $cs == */updates/* ]]; then ok "MacBook audio driver is installed"
+  else bad "the MacBook audio driver is not active (speakers stay silent)"; ((fails++)); fi
+  if grep -qi 'cs8409\|CS8409' /proc/asound/card*/codec#* 2>/dev/null; then ok "sound card found"; fi
+
+  # Drivers ready for every kernel (matters after updates)
+  for k in $(kernels); do
+    for m in "${DKMS_MODULES[@]}"; do
+      dkms_ok "$m" "$k" || { bad "$m is not built for kernel $k (run: macbook-kit repair)"; ((fails++)); }
+    done
+  done
+
+  # Camera
+  if ls /sys/class/video4linux/*/name >/dev/null 2>&1 && grep -qi 'facetime\|ibridge\|apple' /sys/class/video4linux/*/name 2>/dev/null; then
+    ok "FaceTime camera found"
+  else warn "FaceTime camera not found (it appears when the Touch Bar chip is running)"; ((warns++)); fi
+
+  # Wi-Fi
+  local i mac; i=$(wifi_if)
+  if [[ -f $NVRAM_GENERIC ]]; then ok "Wi-Fi calibration installed"; else bad "Wi-Fi calibration missing (slow, 2.4 GHz-only Wi-Fi)"; ((fails++)); fi
+  if [[ -n $i ]]; then
+    mac=$(cat "/sys/class/net/$i/address" 2>/dev/null)
+    if [[ $mac == 00:90:4c:* ]]; then bad "Wi-Fi did not load its calibration this boot"; ((fails++)); fi
+    if command -v iw >/dev/null 2>&1; then
+      if iw phy 2>/dev/null | grep 'Band 2' >/dev/null; then ok "5 GHz Wi-Fi available"
+      else warn "5 GHz Wi-Fi not available"; ((warns++)); fi
+      local cc; cc=$(iw reg get 2>/dev/null | awk '/^country/{print $2; exit}' | tr -d ':')
+      [[ -n $cc ]] && info "Wi-Fi country setting: $cc (Omarchy sets this from your time zone)"
+    fi
+  else bad "no Wi-Fi adapter found"; ((fails++)); fi
+
+  # Keyboard at disk unlock
+  if grep -qs applespi /etc/mkinitcpio.conf.d/*.conf; then ok "built-in keyboard works at the disk password prompt"
+  else bad "built-in keyboard may not work at the disk password prompt"; ((fails++)); fi
+
+  # Sleep
+  if grep -q '\[s2idle\]' /sys/power/mem_sleep 2>/dev/null && grep -q 'pcie_port_pm=off' /proc/cmdline; then
+    ok "lid-close sleep uses the setting that wakes up reliably on this model"
+  else bad "sleep settings not active yet (shut down and power on after setup)"; ((fails++)); fi
+  if systemctl is-enabled omarchy-nvme-suspend-fix.service >/dev/null 2>&1; then
+    warn "Omarchy's NVMe sleep fix is on again (it targets the graphics card here; run: macbook-kit repair)"; ((warns++)); fi
+
+  # Update checks
+  [[ -x $HOOK_UPDATE ]] && ok "checks run after every Omarchy update" || { warn "update check not installed (run: macbook-kit repair)"; ((warns++)); }
+
+  echo
+  if (( fails == 0 && warns == 0 )); then printf '%sEverything looks good.%s\n' "$G" "$N"
+  elif (( fails == 0 )); then printf '%sWorking, with %d note(s) above.%s\n' "$Y" "$warns" "$N"
+  else printf '%s%d problem(s) found.%s Try the Omarchy menu > MacBook > Repair. If a problem stays,\n' "$R" "$fails" "$N"
+       printf 'restart from the snapshot made before the last update (boot menu > Snapshots).\n'
+  fi
+  STATUS_FAILS=$fails
+}
+
+# ---------------------------------------------------------------- hooks
+
+after_update() { # runs as the user inside 'omarchy update', which keeps sudo fresh
+  command -v dkms >/dev/null 2>&1 || {
+    printf '\e[31mMacBook kit: dkms was removed; the Touch Bar and audio drivers cannot rebuild. Run: macbook-kit repair\e[0m\n'
+    notify "MacBook needs a repair" "Open the Omarchy menu > MacBook > Repair"; return 0; }
+  local k m missing=()
+  for k in $(kernels); do
+    [[ -d /usr/lib/modules/$k/build ]] || continue
+    for m in "${DKMS_MODULES[@]}"; do
+      dkms_ok "$m" "$k" && continue
+      sudo -n dkms install "$m/$(pkg_version "$m-dkms")" -k "$k" --force >/dev/null 2>&1 || true
+      dkms_ok "$m" "$k" || missing+=("$m for $k")
+    done
+  done
+  # keep the Option-key boot entry in step with Limine updates
+  local esp fb; esp=$(boot_esp); fb=$esp/EFI/BOOT/BOOTX64.EFI
+  if [[ -n $(recorded bootx64) && -f $esp/EFI/limine/limine_x64.efi ]] && ! cmp -s "$esp/EFI/limine/limine_x64.efi" "$fb"; then
+    sudo -n install -m644 "$esp/EFI/limine/limine_x64.efi" "$fb" 2>/dev/null &&
+      printf '%s\n' "$(sha256sum "$fb" | cut -d' ' -f1)" | sudo -n tee "$STATE_DIR/bootx64" >/dev/null
+  fi
+  if (( ${#missing[@]} )); then
+    printf '\n\e[31mMacBook kit: could not build %s.\e[0m\n' "${missing[*]}"
+    printf 'The previous kernel still has working drivers: if the Touch Bar or sound is missing after restarting,\n'
+    printf 'pick the snapshot from before this update in the boot menu, and try the Omarchy menu > MacBook > Repair.\n'
+    notify "MacBook drivers need attention" "Touch Bar or sound may not work after restart. Open the Omarchy menu > MacBook > Status"
+  else
+    printf '\e[32mMacBook kit: Touch Bar and audio drivers are ready for every installed kernel.\e[0m\n'
+  fi
+}
+
+after_boot() { # runs as the user at login
+  if [[ -f $USER_STATE/first-boot-pending ]]; then
+    # The internal microphone starts muted. Unmute it once, at full input level (it is quiet by design).
+    if command -v pactl >/dev/null 2>&1; then
+      local src; src=$(pactl list short sources 2>/dev/null | awk '$2 ~ /pci-0000_00_1f\.3/ && $2 ~ /input/ {print $2; exit}')
+      if [[ -n $src ]]; then pactl set-source-mute "$src" 0; pactl set-source-volume "$src" 100%; fi
+    fi
+    rm -f "$USER_STATE/first-boot-pending"
+  fi
+  STATUS_FAILS=0
+  status >"$USER_STATE/last-status.txt" 2>&1
+  if (( STATUS_FAILS > 0 )); then
+    notify "MacBook: $STATUS_FAILS problem(s)" "Open the Omarchy menu > MacBook > Status"
+  elif [[ ! -f $USER_STATE/ok-notified-$(recorded installed) ]]; then
+    notify "MacBook kit is working" "Touch Bar, sound, Wi-Fi and sleep are set up"
+    touch "$USER_STATE/ok-notified-$(recorded installed)"
+  fi
+}
+
+# ---------------------------------------------------------------- commands
+
+cmd_setup() {
+  preflight
+  printf '%sMacBook kit %s%s for the 15-inch 2016 MacBook Pro on Omarchy\n' "$B" "$VERSION" "$N"
+  info "Sets up the Touch Bar, speakers and microphone, fast Wi-Fi and lid-close sleep."
+  info "Everything is reversible: Omarchy menu > MacBook > Uninstall."
+  need_sudo
+  step_snapshot
+  step_wifi
+  step_network
+  step_packages_db
+  step_build_tools
+  step_remove_old_driver
+  step_install_packages
+  step_verify_dkms
+  step_system_fixes
+  install_user_bits
+  finish_setup
+}
+
+cmd_repair() {
+  preflight
+  need_sudo
+  step_wifi
+  step_network
+  step_packages_db
+  step_build_tools
+  step_remove_old_driver
+  if ! pacman -Q "${PACKAGES[@]}" >/dev/null 2>&1; then step_install_packages; fi
+  step_verify_dkms
+  step_system_fixes
+  install_user_bits
+  step "Repair finished"
+  info "If anything was rebuilt, shut down, wait 10 seconds and power on, then check Status."
+}
+
+cmd_update() {
+  preflight
+  command -v git >/dev/null || die "git is needed for updates"
+  step "Fetching the newest MacBook kit"
+  local tmp; tmp=$(mktemp -d)
+  git clone --depth 1 -q "$REPO_URL" "$tmp/kit" || die "could not download the kit from $REPO_URL"
+  info "kit version $(sed -n 's/^VERSION=//p' "$tmp/kit/bin/macbook-kit")"
+  exec bash "$tmp/kit/bin/macbook-kit" setup
+}
+
+cmd_uninstall() {
+  (( EUID != 0 )) || die "run macbook-kit as yourself, without sudo"
+  printf '%sThis removes the MacBook kit:%s Touch Bar and audio drivers, Wi-Fi calibration, sleep settings,\n' "$B" "$N"
+  printf 'the MacBook menu and the update checks. Your files are not touched.\n'
+  if [[ -t 0 ]]; then
+    read -r -p "Remove it? [y/N] " a; [[ $a == [yY]* ]] || { echo "Nothing changed."; exit 0; }
+  fi
+  need_sudo
+  step "Removing packages"
+  local installed=() p
+  for p in "${PACKAGES[@]}"; do pacman -Q "$p" >/dev/null 2>&1 && installed+=("$p"); done
+  (( ${#installed[@]} )) && as_root pacman -R --noconfirm "${installed[@]}" >/dev/null
+  ok "drivers removed"
+  step "Undoing system changes"
+  if [[ -n $(recorded nvram) ]]; then
+    as_root rm -f "$NVRAM_GENERIC" "$NVRAM_MODEL"
+    [[ -f $STATE_DIR/backup/brcmfmac43602-pcie.txt ]] && as_root cp "$STATE_DIR/backup/brcmfmac43602-pcie.txt" "$NVRAM_GENERIC"
+    ok "Wi-Fi calibration removed"
+  fi
+  [[ -n $(recorded usbmuxd) ]] && as_root rm -f /etc/udev/rules.d/39-usbmuxd.rules && ok "iPhone support rule restored"
+  local esp; esp=$(boot_esp)
+  if [[ -n $(recorded bootx64) && -f $esp/EFI/BOOT/BOOTX64.EFI ]] &&
+     [[ $(sha256sum "$esp/EFI/BOOT/BOOTX64.EFI" | cut -d' ' -f1) == "$(recorded bootx64)" ]]; then
+    as_root rm -f "$esp/EFI/BOOT/BOOTX64.EFI"; ok "Option-key boot entry removed"
+  fi
+  as_root rm -rf /var/cache/macbook-kit
+  for p in installed nvram usbmuxd bootx64 nvme-unit; do as_root rm -f "$STATE_DIR/$p"; done
+  as_root omarchy-boot-rebuild >/dev/null 2>&1 && ok "boot images rebuilt"
+  rm -f "$HOOK_UPDATE" "$HOOK_BOOT"; menu_remove; rm -rf "$USER_STATE"
+  ok "menu and update checks removed"
+  if [[ -d $STATE_DIR/t1-firmware ]]; then
+    info "Kept your Touch Bar chip firmware backup in $STATE_DIR/t1-firmware (you may need it if you remove macOS)."
+  fi
+  info "Omarchy's NVMe sleep fix stays off: on this model it targets the graphics card."
+  step "Removed. Shut down and power on to finish."
+}
+
+case ${1:-} in
+  setup)        cmd_setup ;;
+  status)       status; exit $(( STATUS_FAILS > 0 )) ;;
+  repair)       cmd_repair ;;
+  update)       cmd_update ;;
+  uninstall)    cmd_uninstall ;;
+  backup-t1)    need_sudo; backup_t1 ;;
+  restore-t1)   need_sudo; restore_t1 ;;
+  after-update) after_update ;;
+  after-boot)   after_boot ;;
+  version|--version) echo "macbook-kit $VERSION" ;;
+  ""|-h|--help|help) sed -n '2,15p' "$self" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command '$1' (try: macbook-kit help)" ;;
+esac

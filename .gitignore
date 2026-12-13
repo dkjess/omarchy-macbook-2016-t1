@@ -1,0 +1,5 @@
+src/
+pkg/
+tree/
+*.pkg.tar.*
+*.log

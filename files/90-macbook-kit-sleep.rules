@@ -1,0 +1,7 @@
+# 15-inch T1 MacBook Pro (MacBookPro13,3): PCI devices allowed into D3cold do not come back from
+# sleep (the Radeon's SMU reload fails; the Thunderbolt USB controllers report "device inaccessible").
+# Forbid D3cold for every PCI device and keep PCI bridges powered. This also covers the SSD
+# (02:00.0), which Omarchy's own NVMe fix misses on this model.
+# Recipe: nohzafk/omarchy-macbookpro-t1 PR #5 (strawberry-code), verified on a 13,3 by sloik.
+ACTION=="add", SUBSYSTEM=="pci", ATTR{d3cold_allowed}="0"
+ACTION=="add", SUBSYSTEM=="pci", ATTR{class}=="0x0604*", ATTR{power/control}="on"

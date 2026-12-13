@@ -1,0 +1,8 @@
+#!/bin/sh
+# macbook-kit (15-inch T1 MacBook Pro): unload the Thunderbolt driver before sleep so the controllers
+# are not put into a sleep nothing wakes them from (USB-C ports dead until reboot otherwise).
+# After nohzafk/omarchy-macbookpro-t1 PR #5 (strawberry-code).
+case "$1" in
+  pre)  modprobe -r thunderbolt 2>/dev/null || logger -t macbook-kit "thunderbolt busy, not unloaded" ;;
+  post) modprobe thunderbolt ;;
+esac

@@ -1,0 +1,45 @@
+# Touch Bar driver for the 2016/2017 Touch Bar MacBook Pros (Apple T1 chip, USB 05ac:8600).
+#
+# Driver: AJ-dev-i60/t1-touchbar "apple-ib-drv" (a kernel-7 port of Ronald Tschalär's apple-ibridge),
+# vendored at commit 20d65c7 (driver code identical to tag v0.3.0). The T1 draws its own strip:
+# Esc, brightness, keyboard light, media and volume; hold Fn for F1-F12.
+#
+# Two fixes from Omarchy's draft package (omacom/omarchy-pkgs PR #298, hardware-tested on a 13,3):
+#   apple-touchbar-s2idle-resume.patch  bring the strip back after s2idle sleep
+#   apple-touchbar-t1-state.patch       treat a 1-byte mode transfer as success; don't swallow keys on T1
+#
+# The DKMS module is named "macbook-touchbar" so it never collides with Omarchy's own
+# apple-ib-drv-dkms if that lands; `macbook-kit status` tells you to switch over when it does.
+#
+# This is a local package: build it from this folder (macbook-kit does that for you).
+
+pkgname=macbook-touchbar-dkms
+pkgver=0.3.0
+pkgrel=1
+pkgdesc='Touch Bar driver for T1 MacBook Pros (apple-ibridge + apple-touchbar, DKMS)'
+arch=('x86_64')
+url='https://github.com/AJ-dev-i60/t1-touchbar'
+license=('GPL-2.0-only')
+depends=('dkms')
+
+prepare() {
+  rm -rf tree && mkdir tree
+  cp -a "$startdir/apple-ib-drv" tree/apple-ib-drv
+  patch -d tree -Np1 <"$startdir/apple-touchbar-s2idle-resume.patch"
+  patch -d tree -Np1 <"$startdir/apple-touchbar-t1-state.patch"
+}
+
+package() {
+  local dst="$pkgdir/usr/src/macbook-touchbar-$pkgver"
+  install -d "$dst"
+  install -m644 tree/apple-ib-drv/{apple-ibridge.c,apple-ibridge.h,apple-touchbar.c,hid-ids.h,Makefile} "$dst/"
+  sed "s/@PKGVER@/$pkgver/" "$startdir/dkms.conf" >"$dst/dkms.conf"
+
+  # Freeze guard: never run the ASOC.SOCW ACPI power-on (hard-freezes some T1 Macs).
+  install -Dm644 "$startdir/macbook-touchbar.modprobe.conf" "$pkgdir/usr/lib/modprobe.d/macbook-touchbar.conf"
+  install -Dm644 "$startdir/macbook-touchbar.modules-load.conf" "$pkgdir/usr/lib/modules-load.d/macbook-touchbar.conf"
+  install -Dm644 "$startdir/99-macbook-touchbar.rules" "$pkgdir/usr/lib/udev/rules.d/99-macbook-touchbar.rules"
+
+  install -Dm644 tree/apple-ib-drv/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.driver"
+  install -Dm644 tree/apple-ib-drv/LICENSE.t1-touchbar "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
