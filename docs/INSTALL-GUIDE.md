@@ -31,6 +31,20 @@ You type each line, press Enter, and type your Mac password when asked (it shows
    ```
    Under `/dev/disk0 (internal)` you'll see a small `EFI` partition (about 314 MB, `disk0s1`) and a
    large `Apple_APFS Container` (usually `disk0s2`). Note the APFS one's name.
+
+   **If you already made a partition for Omarchy** in Disk Utility, there is a third line
+   (`disk0s3`). Remove it first, because the installer needs *free space*, not a partition. This
+   erases whatever is on that partition, so check its size is the one you made. If its type is
+   `Apple_APFS` (the line says `Container disk2` or similar), run, with that container's name:
+   ```bash
+   sudo diskutil apfs deleteContainer disk2
+   ```
+   Otherwise run:
+   ```bash
+   sudo diskutil eraseVolume "Free Space" dummy disk0s3
+   ```
+   Never run these on `disk0s1` or `disk0s2`. Then continue with step 5, which shrinks macOS
+   so that its freed space joins this space.
 5. **Plug in the charger.** Shrink the container, giving macOS what it uses now plus about 30 GB.
    For example, if macOS uses 80 GB (`caffeinate -i` keeps the Mac awake meanwhile):
    ```bash
