@@ -79,7 +79,7 @@ The Touch Bar stays black until the kit is installed, so there is no Esc key yet
 Open a terminal (**Super + Enter**), paste this line, and press Enter:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016-t1/main/install.sh | bash
 ```
 
 It prints `Downloading the MacBook kit...` and then explains each step. Type your password when

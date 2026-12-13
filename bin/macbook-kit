@@ -16,7 +16,7 @@
 set -uo pipefail
 
 VERSION=0.1.0
-REPO_URL=${MACBOOK_KIT_REPO:-https://github.com/dkjess/omarchy-macbook-2016}
+REPO_URL=${MACBOOK_KIT_REPO:-https://github.com/dkjess/omarchy-macbook-2016-t1}
 SUPPORTED_MODEL=MacBookPro13,3
 STATE_DIR=/var/lib/macbook-kit
 USER_STATE=${XDG_STATE_HOME:-$HOME/.local/state}/macbook-kit
@@ -38,7 +38,7 @@ declare -A DKMS_PKG=([macbook-touchbar]=mbp2016-t1-touchbar-dkms [macbook-audio]
 IGNORE_NOTE='# macbook-kit: these are built on this Mac; never replace them from the AUR'
 IGNORE_LINE="IgnorePkg = ${PACKAGES[*]}"
 SNAPSHOT_HELP="press the power button and right away keep tapping the space bar until a menu titled Omarchy Bootloader appears (if the Omarchy logo and password box appear, you were too late: hold the power button until the Mac switches off and try again); open Snapshots, pick the one from before the change, and after logging in click the restore notification (or run: omarchy snapshot restore)"
-INSTALL_LINE="curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016/main/install.sh | bash"
+INSTALL_LINE="curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016-t1/main/install.sh | bash"
 BUILD_FAILED=0
 STATUS_FAILS=0
 STATUS_WARNS=0

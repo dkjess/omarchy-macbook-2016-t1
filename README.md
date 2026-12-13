@@ -26,7 +26,7 @@ Omarchy onto the Mac next to macOS, too.
 With Omarchy installed and updated (Omarchy menu › Update › Omarchy), open a terminal and paste:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/dkjess/omarchy-macbook-2016-t1/main/install.sh | bash
 ```
 
 It prints `Downloading the MacBook kit...`, explains each step, asks for your password, and takes
