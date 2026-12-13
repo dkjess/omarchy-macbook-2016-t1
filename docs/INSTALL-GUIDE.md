@@ -91,11 +91,24 @@ failed: check the internet connection and run the line again.)
   connection), then do what it says next (on a first install: paste the same line again).
 - If it ends with **Finished with problems**: don't restart; run `macbook-kit repair`.
 
-It also suggests copying the Touch Bar chip's software to a USB stick. Do that now: plug in a
-second stick (not the Omarchy installer stick, which can't be written to) and run
-`macbook-kit backup-t1 --to`. If several drives are plugged in, it asks you to name one; put the
+It also suggests copying the Touch Bar chip's software to a USB stick. Do that now. You can use
+the Omarchy installer stick, but only after you've erased it, because as it is it can't be
+written to. Wait until Omarchy has started and the kit said **Done**, then:
+
+1. Restart into macOS (hold **Option** at the start, pick **Macintosh HD**).
+2. Open **Disk Utility**, choose **View › Show All Devices**, and select the USB stick's
+   top line (the device, not the volume under it). Check the size, so you're sure it's the stick.
+3. Click **Erase**. Name: `T1BACKUP`, Format: **ExFAT**, Scheme: **Master Boot Record**.
+4. Restart into Omarchy (hold **Option**, pick **EFI Boot**).
+
+Plug the stick in and run `macbook-kit backup-t1 --to`. If several drives are plugged in, it asks you to name one; put the
 name in quotes, for example `macbook-kit backup-t1 --to "/run/media/$USER/USB DISK"`
 (`ls /run/media/$USER` lists the names).
+
+Keep that stick for this backup only. If you ever erase it for something else, the copy is gone.
+It's a good idea to also copy the `macbook-t1-firmware-…` folder to another computer or your
+cloud storage. If you need the Omarchy installer again later, download it again and put it on a
+different stick.
 
 ## 6. Check
 

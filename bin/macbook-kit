@@ -421,7 +421,7 @@ finish_setup() {
   it the Touch Bar, Esc key and camera stop working if macOS's partition is ever erased.
   Plug in a USB stick, then run (with your stick's name):
       macbook-kit backup-t1 --to "/run/media/$USER/YOUR STICK NAME"
-  (or just 'macbook-kit backup-t1 --to' if it is the only stick plugged in; not the Omarchy installer stick)
+  (or just 'macbook-kit backup-t1 --to' if it is the only stick plugged in; the Omarchy installer stick must be erased first)
 EOF
   fi
   cat <<EOF
@@ -501,12 +501,12 @@ export_t1() { # copy the backup to a folder you choose (a USB stick), and check 
   if [[ -z $to ]]; then # no folder given: use the one USB drive that is plugged in and writable
     local m found=()
     for m in /run/media/"$USER"/*/; do [[ -d $m && -w $m ]] && found+=("${m%/}"); done
-    (( ${#found[@]} == 1 )) || die "plug in one USB stick (not the Omarchy installer stick, which is read-only), then run: macbook-kit backup-t1 --to \"/run/media/$USER/STICK NAME\""
+    (( ${#found[@]} == 1 )) || die "plug in one USB stick (the Omarchy installer stick is read-only until you erase it), then run: macbook-kit backup-t1 --to \"/run/media/$USER/STICK NAME\""
     to=${found[0]}
     info "Using $to"
   fi
   to=$(realpath -e -- "$to" 2>/dev/null) || die "no such folder: $1"
-  [[ -d $to && -w $to ]] || die "'$to' is not a folder you can write to (the Omarchy installer stick is read-only; use another stick)"
+  [[ -d $to && -w $to ]] || die "'$to' is not a folder you can write to (the Omarchy installer stick is read-only until you erase it; see the guide)"
   backup_t1 quiet || die "there is no backup to copy"
   dir=$to/macbook-t1-firmware-$(date +%F)
   mkdir -p "$dir" || die "could not create $dir"

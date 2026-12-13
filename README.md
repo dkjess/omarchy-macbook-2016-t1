@@ -52,7 +52,7 @@ back to one, see [If something goes wrong](docs/INSTALL-GUIDE.md#if-something-go
 The Touch Bar chip loads its software from macOS's small EFI partition every time the Mac
 powers on. Erase that partition and the Touch Bar, Esc key and camera go dark. The kit saves a
 copy of those files, but the copy is on the same disk, so also put one on a USB stick. Plug in
-a stick (not the Omarchy installer stick) and run:
+a stick (the Omarchy installer stick works once you've erased it; see the guide) and run:
 
 ```bash
 macbook-kit backup-t1 --to
