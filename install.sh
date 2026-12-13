@@ -12,5 +12,6 @@ command -v git >/dev/null || { echo "git is missing. Run the Omarchy update firs
 tmp=$(mktemp -d)
 echo "Downloading the MacBook kit..."
 git clone --depth 1 --branch "$ref" -q "$repo" "$tmp/kit"
-# Read from the terminal, not the pipe this script arrived through.
-exec bash "$tmp/kit/bin/macbook-kit" setup </dev/tty
+# Read from the terminal, not the pipe this script arrived through (when there is one).
+if ( : </dev/tty ) 2>/dev/null; then exec bash "$tmp/kit/bin/macbook-kit" setup </dev/tty; fi
+exec bash "$tmp/kit/bin/macbook-kit" setup </dev/null
